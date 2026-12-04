@@ -29,10 +29,10 @@ Oracle's 26.1 `apexlang-generation` ships its own post-import check (`apexctl ru
 
 ## Prerequisites — hard, this skill does NOT degrade gracefully
 
-The browser IS the gate. This skill requires a **browser-automation tool**. The two backends are **ranked, not interchangeable** — take the first that runs:
+The browser IS the gate. This skill requires a **browser-automation tool**. Prefer the first available backend:
 
-1. **Playwright CLI** (`@playwright/cli`), driven through `scripts/pw.sh` in this skill's directory — **use this whenever it runs at all.** A daemon keeps one browser alive across every check (the APEX login and session token survive the whole loop), and snapshots are written to **disk** as YAML for you to Grep — not streamed into your context (roughly 4× cheaper per check). Decisively: on a self-signed APEX instance its TLS bypass is a **config file the wrapper writes for you, in-loop**.
-2. **A browser-automation MCP** — Playwright MCP is the reference; any MCP exposing navigate / accessibility-snapshot / click / type / dialog-handling works. A legitimate fallback, but its TLS bypass and snapshot settings are **server-launch flags you cannot change mid-loop** — a cert wall here has no in-loop fix, only a config edit plus a restart.
+1. **Playwright CLI** through `scripts/pw.sh` keeps the authenticated browser session, saves snapshots as YAML and configures TLS for self-signed APEX instances.
+2. **A browser-automation MCP** — Playwright MCP is the reference; any MCP exposing navigate / accessibility-snapshot / click / type / dialog-handling works. A legitimate fallback, but its TLS bypass and snapshot settings are **server-launch flags you cannot change mid-loop** — restart after changing TLS settings.
 
 Also requires **SQLcl** (`sql -name <conn>`) for the data-side confirmation.
 
@@ -55,16 +55,17 @@ This skill names browser operations generically — navigate, login, snapshot, s
 
 ## Snapshot diet — why verification feels slow, and how not to
 
-A full accessibility snapshot of an APEX page is tens of thousands of tokens; a check needs a handful of facts. **Ask the page with `eval` and the APEX JS API** (`apex.region(…).call('getViews').grid.model.getTotalRecords()`, `apex.item('Px_Y').getValue()`, `#t_Alert_Notification`), **snapshot only to discover refs** (and Grep the YAML on disk, never read it whole), **batch fixed sequences** (login, the IG add-row dance) into one `run code` round-trip, and **assert cheaply** (`pw.sh find <text>`, a wait for text). The rules and their reasons: `references/snapshot-diet.md`.
+A full accessibility snapshot of an APEX page is tens of thousands of tokens; a check needs a handful of facts. **Ask the page with `eval` and the APEX JS API** (`apex.region(…).call('getViews').grid.model.getTotalRecords()`, `apex.item('Px_Y').getValue()`, `#t_Alert_Notification`), **snapshot only to discover refs** (and Grep the YAML on disk, never read it whole), **batch fixed sequences** (login, the IG add-row dance) into one `run code` round-trip, and **assert cheaply** (`pw.sh find <text>`, a wait for text). See `references/snapshot-diet.md`.
 
 ## The loop
 
-1. **Connect** — resolve runtime URL, log in (`pw.sh login`, with the test user configured per `setup.md` §2), hold the session. See `setup.md` (this is where the friction is — do it first).
-2. **Navigate** to the changed page, preserving the session (append `?session=<token>`; a bare `goto` drops it → login).
-3. **Read the page state cheaply** — `eval` the specific facts you need (see *Snapshot diet*); take a full snapshot only to discover refs you must click. Screenshot only when the text tree is insufficient (canvas charts).
-4. **Exercise** the archetype's behavior (interact + assert, fixed sequences batched into one round-trip) — see `checks/`.
-5. **On fail**, report the user-visible symptom + likely owning layer, fix it (`.apx` through Oracle's APEXlang skills, logic in the package), re-import through the sync gate, re-verify. **On pass**, confirm the data side with SQLcl when a write was involved.
-6. **Record the verdict** — one entry per criterion ID, each on saved evidence, in a `runtime-result` (`references/runtime-result.md`). A criterion you did not exercise is NOT_RUN, never PASS.
+Use the observed outcome of each step as the starting point for the next. Keep the same browser session and row identity throughout a journey.
+
+1. **Establish the starting state.** Select the archetype below and its criterion IDs. Log in as the intended test user (`setup.md` §2), navigate with the verified session, and confirm the page, role and record needed for the action. For a write, capture the initial SQL value or count when the assertion depends on a before/after comparison.
+2. **Exercise one transition.** Perform the user's action and assert its immediate result in the browser: the expected row appears, the dialog closes, or an invalid submission leaves the form open with a useful error. Use that observed state to choose the next action from the archetype checklist.
+3. **Continue from the resulting screen.** For example, after a rejected save, correct the value in the open form and submit it. When saving or cancelling shows a success notification, use the [post-save mobile tap check](../apex-ux/references/by-hand.md#ux-reflow-320-and-375-px) while it is visible and verify the destination. Navigating directly to the destination would skip the interaction being checked.
+4. **Confirm the data outcome.** For a write, read back the same row or business key with SQLcl. For a rejected write, check that the protected value or count stayed unchanged. For a read-only journey, use the archetype's display or navigation assertion.
+5. **Record and branch.** Save the observation for each criterion using `references/runtime-result.md`. If an assertion fails, preserve the symptom and evidence. Mark unexercised dependent criteria NOT_RUN; continue independent checks where their starting state still holds. For a fix within scope, follow the applicable build and sync steps, then repeat the affected journey from a verified starting state. If a prerequisite is unavailable, report the blocker.
 
 ## Checks (by archetype)
 

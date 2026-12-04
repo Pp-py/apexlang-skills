@@ -1,13 +1,13 @@
 ---
 name: apexlang-architecture
-description: Use when deciding WHERE business logic, validation, or DML belongs in an Oracle APEX app written as APEXlang (.apx) — routing every write through a PL/SQL package instead of region-bound Automatic DML and deciding which package owns it (one entity, a multi-entity flow, an external system) or whether the rule belongs in a database constraint, the UI, or no package at all, and architecting screens that write (editable Interactive Grids, modal CRUD, full-page and drawer forms, master-detail, workflows, versioned/vigency records) or read (dashboards, faceted search, split views, reports, calendars, maps, picture catalogs), including what the SQL/view must project to feed cards, content rows, badges and drill-down links. NOT for .apx grammar/validate/import/round-trip (use Oracle's APEXlang skills) or one-off read-only pages with no reuse.
+description: Choose native APEX CRUD or a PL/SQL package per operation, review the choice against business rules and existing writers, and design APEXlang read and write screens.
 ---
 
 # APEXlang Architecture
 
 ## Contract
 
-- **Does:** decides where each rule lives and which package owns each write, before the `.apx` and the package are built.
+- **Does:** decides where each rule lives and which path owns each write, before the `.apx` and the package are built.
 - **Use when:** a screen writes data, a rule or validation is added, a read-side screen needs its data contract, or a page is reviewed.
 - **Decides:** the single write path — a rule goes to a constraint, the UI or the owning package; an operation to an entity, `_flow` or `_api` package, or to no package at all (`package-boundaries.md`).
 - **Output:** an `architecture-result` decision record (`<evidenceDir>/<task>/architecture.json`) — `references/decision-record.md`.
@@ -18,15 +18,14 @@ description: Use when deciding WHERE business logic, validation, or DML belongs 
 
 APEXlang turns an APEX app into declarative `.apx` source. Generating and validating components is Oracle's job (its APEXlang skills, `apex@oracle-skills`, routed by APEX version). What stays unsolved is **architecture**: a thin declarative front over a centralized PL/SQL core, instead of DML and rules scattered across pages.
 
-**Core principle: the `.apx` only orchestrates. A PL/SQL package validates and writes. No region performs direct DML.**
+## Choose the write path before implementing
 
-The `.apx` may call two packages in sequence; it never decides *where* a rule lives, nor coordinates an operation whose invariant spans entities — that is a flow package's job (`package-boundaries.md`).
+1. **Propose.** Inspect the requirement, schema constraints, permissions, existing writers and package APIs. A read uses SQL or a view. For a one-table catalog with ordinary row edits, prefer native APEX CRUD (Automatic Row Processing, ARP) when database constraints and declarative authorization, retention and lost-update handling cover the requirements. Example: an administrator edits a type code and label with a unique code. Use the existing package API when it already owns the operation. Choose a package for a shared domain rule, coordinated transaction, side effect, or authorization/concurrency requirement that native CRUD cannot enforce. A small form that approves a booking can still require a package.
+2. **Evaluate your own proposal.** Trace a normal write and the most relevant rejected write. Which layer enforces each rule? Would another writer see the same behavior? Would the proposed package merely repeat a constraint? Cite the concrete requirement and the schema or existing caller that settles the choice. Hypothetical future features do not decide it.
+3. **Optimize.** If the review finds a bypass, a second write path or a redundant layer, revise and check the alternative against the same cases. Stop once one design satisfies the known requirements with fewer moving parts. Reuse this reasoning in the existing architecture decision record.
+4. **Human step when inconclusive.** If a material fact is missing or the remaining trade-off depends on a product preference, pause that operation before implementation. Record BLOCKED and the open question in missingInputs. Present the two viable choices, their consequences, and ask for the missing fact or the user's decision (for example, “Should deletion of a referenced type be refused or should the type be retired?”). Resume the review with the answer. Clear cases proceed autonomously.
 
-**REQUIRED SUB-SKILL:** Oracle's APEXlang skills (`apexlang-inventory`, `apexlang-compile`, `apexlang-deploy`) for grammar, generation (26.1), validation and import. This skill governs *where logic goes*.
-
-## The two decisions that matter
-
-**1. Does the region write data?** If yes → every Create/Update/Delete goes through a PL/SQL package (the *single write-path*); the `.apx` process calls it and never issues DML itself, nor uses the built-in *Interactive Grid – Automatic Row Processing (DML)*. If no → reads use inline SQL or a `v_*` view.
+For native CRUD record branch B4, layer native-crud, with evidence for the process and safeguards. Put a process-level `comments: native-crud: <specific reason>` on the ARP process so the scanner can locate the reviewed choice. Reviewers verify the reason against the decision and source. Use Oracle's version-specific form or grid instructions for implementation. Package recipes below apply when the review selects a package.
 
 **2. Which package owns it?** One package per table is the **default, not the obligation**. An entity
 package owns its table and its satellites; a `_flow` package coordinates an operation whose invariant
@@ -34,16 +33,6 @@ spans entities and writes nothing itself; a `_api` package isolates one external
 belong in a constraint, in the UI, or in no package at all. The ordered procedure is in
 `package-boundaries.md` — read it before adding a package, and whenever an operation writes more than
 one entity.
-
-```
-❌ Anti-pattern (agent default)        ✅ This skill
-IG → Automatic Row Processing (DML)    IG → executeCode @processing
-   → table directly                       → pkg_x.save_row(:APEX$ROW_STATUS, ...)
-Validation in IG column                Validation + rules inside the package
-DML in page processes                  All DML behind the package API
-```
-
-**This is a deliberate deviation from Oracle's default**, resting on an exception Oracle's own standard names: the 26.1 policies say *"Prefer ARP for simple CRUD"*, and the Interactive Grid page rule that requires Automatic Row Processing also says *"do not substitute custom PL/SQL **unless invoking a dedicated API**"* — the package the `.apx` calls **is** that API. The argument, quoted and anchored: `references/official-standard.md`. A page process calls the package through `invokeApi`; a thin `executeCode` wrapper only where Oracle allows one, first line `-- thin wrapper: <reason>` (`references/official-standard.md`, KC-4).
 
 ## Which file to open
 
@@ -92,15 +81,12 @@ Three runnable slices (DDL + package + `.apx`) live in `examples/` — start at 
 
 ## Where each layer's authority comes from
 
-Three sources, three jobs: Oracle for whether `.apx` is valid (the compiler, then the 26.1 lint, then the inventory, policies and templates — `framework/PRINCIPLES.md` P6); `apex-ux` for whether the UI is usable and accessible; **this skill** for where the logic lives, what the data layer projects, and when to deviate — `references/official-standard.md`.
+Three sources, three jobs: Oracle for whether `.apx` is valid (the compiler, then the 26.1 lint, then the inventory, policies and templates — `framework/PRINCIPLES.md` P6); Oracle’s version-specific inventory and examples for UI construction; `apex-ux` for focused checks of the implemented UI; **this skill** for where the logic lives, what the data layer projects, and when to deviate — `references/official-standard.md`.
 
 ## Common mistakes (from agent baselines)
 
 | Rationalization | Reality |
 |---|---|
-| "Simple catalog, no business rules — just use Automatic DML" | Catalogs get FK-referenced fast; the day "delete a sector that has employees" must be refused with a friendly message, the rule needs a home. The package is that home — create the seam now, one thin adapter. |
-| "A package is ceremony / over-engineering" | The package is ~30 lines. The cost of *not* having it is DML and rules smeared across UI processes — untestable, inconsistent, duplicated per page. |
-| "I'll add the package later when real rules appear" | Retrofitting a write-path after pages already do direct DML means rewriting every page that touched the table. Start with the seam. |
 | "Uniqueness belongs in an IG column validation" | It fires only in that grid — bypassed by jobs, SQLcl, REST and the next page, and racy under concurrency. The rule lives in the package (a constraint as backstop), surfaced to the UI; why Oracle's validation ladder does not make the page its owner: `back-end-conventions.md` §2. |
 | "It's read-only, so put the package there too" | No. Reads use inline SQL or a `v_*` view. Packages are the *write* path only. Don't invert it. |
 | "The order is the centre of the business, so it all goes in `pkg_orders`" | That package now writes inventory, payments and customers — it is a flow package wearing an entity's name. One entity package per entity, one `_flow` to coordinate them (`package-boundaries.md` §God package). |
@@ -112,7 +98,7 @@ A report's link belongs to a column of `type: link`, never to the region. `sourc
 
 ## Red flags — move the write and the rule into the table's package
 
-- You used `Automatic Row Processing (DML)`, or bound a region directly to a table for writing.
+- An ARP process lacks a reviewed native CRUD decision or bypasses an existing package.
 - An `executeCode` process contains `INSERT`/`UPDATE`/`DELETE` instead of a package call.
 - A business rule (uniqueness, "in use" guard) lives in a page/validation a job or REST call could bypass, instead of once in the package.
 - A package writes a table it does not own — neither its own entity nor one of that entity's satellites.

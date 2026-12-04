@@ -15,6 +15,13 @@ description: Use whenever an APEXlang page, process or write-path package is bui
 - **Gate:** Security (`framework/GATES.md`), after Runtime and before UI — required for an app with `"securityGate": true` in `apex-sync.json`, opt-in until 1.0.0; it passes on four `security-result` PASSes: static, plsql, secrets, runtime.
 - **Interface:** the criteria in `criteria.md`; `python3 scripts/sec-scan.py [--app X] [--task <id>] <file-or-dir>…` for the `.apx`, `scripts/plsql-scan.py` (same arguments) for the packages; `scripts/sec-probe.py` for the runtime probes; `scripts/secrets-scan.py` for secrets. Config: `publicPages` and `lowPrivUser` per app in `apex-sync.json` (`apex-sync-guard/setup.md` §1).
 
+## Coordinate a change review
+
+1. Map the changed pages, actions, packages and data to the threat table below. Identify the expected access and the criterion that checks it. If intended access is ambiguous, ask the owner before judging it.
+2. Give the three independent source checks their inputs: the app tree to the page scan, package and page sources to the PL/SQL scan, and tracked files to the secrets scan. Collect each exit code and result even when another check fails. Use the same app, environment, task and run identity throughout.
+3. Use Sentinel's verified DEV session for the applicable runtime checks. Keep browser steps in sequence. Record missing prerequisites and coverage gaps by criterion. A source finding can guide review of the affected operation; a clean source result cannot supply a browser observation.
+4. Return each producer's status and evidence to Delivery, which owns the gate verdict. List confirmed findings, blocked or unknown results, and relevant unexercised criteria separately. After a fix, repeat affected checks and let Delivery validate the evidence for the current run.
+
 ## Status — what exists
 
 | Piece | State |

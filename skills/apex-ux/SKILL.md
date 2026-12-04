@@ -1,6 +1,6 @@
 ---
 name: apex-ux
-description: Use whenever an APEXlang page, dialog, form, report or chart is built or changed, not only when a review is asked for — run its checks on every page you touch (they need no apex-sync.json and no sync marker). Judges UI quality and accessibility — labels and accessible names, button hierarchy, destructive-action confirmation, empty states, keyboard and dialog focus, inline styles, chart order, reflow at phone widths, the language of accessible names, dashboards, forms, browse and detail pages — before calling its UI done.
+description: Audit changed APEXlang pages and dialogs after implementation, or perform a requested UX review. Run the static checks and browser accessibility checks, including axe-core and dialog focus. Consult manual criteria for a relevant change or finding.
 ---
 
 # apex-ux
@@ -8,7 +8,7 @@ description: Use whenever an APEXlang page, dialog, form, report or chart is bui
 ## Contract
 
 - **Does:** judges an APEXlang page's UI against a catalog of criteria with IDs — from WCAG 2.2 AA, Oracle's 26.1 policies and Universal Theme — statically over the `.apx` and at runtime in the browser.
-- **Use when:** a page is designed, changed or reviewed, and before anyone says its UI is done.
+- **Use when:** a changed page is ready for verification, or the user requests a UX audit. Use Oracle’s version-specific skills, inventory and examples to design and build the page.
 - **Decides:** whether each criterion holds — never grammar (Oracle's compiler), never where logic lives (`apexlang-architecture`), never whether the page works (`apex-sentinel`).
 - **Output:** a `ui-result` (`framework/schemas/ui-result.schema.json`) per run: per criterion `PASS` · `FAIL` · `NOT_RUN`, plus advisories that never change the verdict.
 - **Evidence:** per criterion, the `.apx` lines it rests on, or the saved browser and axe-core output with its sha256 under the task's evidence dir (`framework/EVIDENCE.md`).
@@ -26,7 +26,7 @@ description: Use whenever an APEXlang page, dialog, form, report or chart is bui
 | Runtime `ADVISE` checks: focus visible and contrast, transient texts, operating actions at a narrow width | not built — by hand through `pw.sh`; procedures and snippets in `references/by-hand.md` |
 | `ui-result` schema, UI gate, manifest enums | **built** (UX-5) — see §The UI gate |
 
-A review cites the criterion IDs it checked and says which it did not; the `manual` and `ADVISE` ones are read by a person. A criterion nobody exercised is `NOT_RUN`, never PASS.
+A review cites the criterion IDs it checked and says which it did not; manual review follows the scope below. A criterion nobody exercised is `NOT_RUN`, never PASS.
 
 ## Static scan
 
@@ -105,15 +105,15 @@ Oracle's **UX Pattern Catalog** application shows what the patterns look like. W
 |---|---|
 | `apexlang-architecture` | what the data layer projects for the UI (`ui-contracts.md`) — state classes, keys, never URLs or markup |
 | `apex-sentinel` | that the page works; it owns the browser driver `pw.sh` |
-| **`apex-ux`** | whether the UI is usable and accessible — the criteria, the static scan, the runtime UI checks (through `pw.sh`, never a copy of it) |
+| **`apex-ux`** | accessibility and usability findings on the changed UI — the criteria, the static scan, the runtime UI checks (through `pw.sh`, never a copy of it) |
 
 Where `apexlang-architecture` states a data-side rule (the closed set of classes, the link's form), a criterion here cites it and checks it — it never restates it. A recipe in `apexlang-architecture` says how a page is built; the archetype file here says how its UI is judged. The mapping is in `criteria/README.md`.
 
-## How to use it now
+## Audit a change
 
-1. Pick the archetype file for the page (`criteria/README.md` §Archetypes) and always `criteria/common.md`.
-2. Run the static scan and the runtime checks; for each other `static` criterion, read the page's `.apx`; for each other `runtime` one, drive the page through `apex-sentinel`'s `pw.sh`; for each `manual` one, look, and say what you looked at.
-3. Report per criterion ID: PASS, FAIL with what was seen, or NOT_RUN with why. Advisories go in a separate list.
+1. Run the static scan over the app source. During Sentinel’s browser walkthrough, run `ux-check.py` on each changed page. Supply a `--dialog` opener for each affected dialog so the check exercises keyboard focus.
+2. Select manual checks from `criteria/README.md` when the change, a finding or the requested audit scope calls for them. For example, check keyboard recovery after changing a dialog, or operate a control flagged as clipped on mobile. When Sentinel already exercised that interaction, cite its observation.
+3. Report the criteria exercised and any gaps in the requested coverage. Record advisories separately. For an explicit broader audit, use the relevant archetype and common criteria as the review checklist.
 
 ## Red flags — stop
 

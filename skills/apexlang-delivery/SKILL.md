@@ -15,10 +15,23 @@ description: Use when a change to an APEXlang app is to be delivered and called 
 - **Gate:** none — it is the consumer of all seven (`framework/GATES.md` §The orchestration contract); it may skip a gate only as `required: false` with a reason.
 - **Interface:** the agent runs each gate with its owning skill, passing `--app` (and `--env`) and `--task`; then `python3 scripts/delivery.py --task <id> [--app X] [--env E] [--skip <gate>:<reason>]… [--exit <gate>[/<producer>]:<code>]… [--page <page>[:dialog]]… [--run <id>]` writes the manifest and says the next step. Exit 0 PASS · 1 FAIL/CONFLICT · 2 BLOCKED · 3 UNKNOWN · 4 NOT_RUN.
 
+## Route the request before starting the loop
+
+Preview delivery with [delivery.py --plan](references/gate-commands.md). Route by outcome and affected behavior.
+
+| Requested outcome | Start here | Finish when |
+|---|---|---|
+| Explain, review, or diagnose existing work | Inspect the relevant source and available evidence. For a stale or incomplete delivery, inspect its task manifest and the producer it names. | Answer the question with findings and coverage. |
+| Build or fix locally | Use Oracle's version-specific skills for page construction. For a write or rule change, use Architecture to choose native CRUD or a package. Follow shared components and package callers to identify affected pages. | Deliver the local change with the checks actually performed. |
+| Verify a running behavior | Use Sentinel for the affected journey. Include focused UX observations for a changed interaction and Security for a change to access or data scope. | Report the observed behavior and its limits. |
+| Deliver a change or certify the task as verified | Enter the delivery loop below with its app, environment, affected pages and configured gates. Prefer the guard's eligible file-import command in DEV. | The manifest explains each required verdict and exclusion. |
+
+When a build request also asks for delivery, continue into the delivery loop. Reuse valid evidence for the same task, run, destination and source. Use the manifest's first outstanding gate to resume interrupted work. Routing chooses work and owners; it never authorizes a skip, import or promotion.
+
 ## The loop — one task
 
 **No `apex-sync.json`, or sync marks forbidden?** Only Sync and `record-sync` need them: skip those two with the
-reason and run the rest. Load `apex-ux`, `apex-sentinel`, `apex-security`: scans take a source dir, browser
+reason and continue. Run Sentinel, Security and the focused `apex-ux` audit: scans take a source dir, browser
 checks `pw.sh login <url>` with `$APEX_TEST_USER`/`$APEX_TEST_PASSWORD`; without `--task` nothing is written.
 Never drop the checks because one gate cannot run.
 
@@ -30,10 +43,8 @@ producer, then `delivery.py --task <id> --run <id>`: a result written without th
 
 0. **Preflight** — before the first gate, once per task and per machine:
    `apex-sync-check.sh apps` (offline: alias, `appId`, source dir, connection, test user, URL, per app and
-   environment) and `apex-sync-check.sh doctor` (tools and connectivity). Exit 2, or no `apex-sync.json` at
-   the repo root: **stop and ask the user for the values** (`appId`, alias, source dir, saved connection,
-   `runtimeUrl`; `apex-sync-guard/setup.md` §1) — never invent them, never import or export meanwhile: the
-   hook watches only a repo with that file, and Sync, Validation and Runtime cannot PASS without it. Read
+   environment) and `apex-sync-check.sh doctor` (tools and connectivity). If setup is incomplete, hold the dependent steps. Report the missing input and continue independent
+   source reviews from `--plan`. Resume the affected gate when its prerequisite is available. Read
    which of `packageGate`, `securityGate`, `uiGate` the app sets: a gate that is not required reads
    `not required`, which is not `passed` (stderr ends with `not evaluated: …`). An exit 0 from `apps` or
    `doctor` authorizes nothing — no import, no "verified": only a fresh `check-import` PASS opens the import.
@@ -67,25 +78,7 @@ producer, then `delivery.py --task <id> --run <id>`: a result written without th
    segment), `--page <page>:dialog` for one that opens a dialog (its `--dialog` opener must
    have been exercised). It cannot derive them: with no `--page` the UI gate is `NOT_RUN`.
 
-### Who does what
-
-| Gate | Run by | Command (with `--app`, `--env`, `--task`) | Leaves in the task dir |
-|---|---|---|---|
-| Architecture | the agent (judgment), `arch-scan.py` (four red flags) | `evidence.py write --kind architecture` | `architecture.json` |
-| Validation | Oracle's script, captured | `evidence.py capture --gate validation … validate -- <script> <dir>` | `raw/validation-<alias>/validate` and `.exit.json` |
-| Package | script, read-only SQL | `pkg-check.py` | `package-<key>.json` |
-| Sync | script | `apex-sync-check.sh check-import` | `sync-<key>-check-import.json` |
-| Import | the agent, by the lane above; `record-sync` after | `apex import` / the deploy script; `apex-sync-check.sh record-sync` | `sync-<key>-record-sync.json` (read by Runtime, not by Sync) |
-| Runtime | the agent in the browser (`pw.sh`), after `record-sync` | `evidence.py capture`, then `write --kind runtime` | `runtime-<key>.json`, `raw/runtime-<key>/` |
-| Security | scripts | `sec-scan.py`, `plsql-scan.py`, `secrets-scan.py`, `sec-probe.py` | `security-<alias>-{static,plsql,secrets}.json`, `security-<key>-runtime.json` |
-| UI | scripts; the pages by `--page` | `ux-scan.py`, `ux-check.py` per page | `ui-<alias>-static.json`, `ui-<key>-runtime-<page>.json` |
-| The manifest | script | `delivery.py` | `manifest.json` |
-
-`<key>` is the alias, or `<alias>.<env>` for an app with environments.
-
-**Stop at the first required gate that is not PASS**, and report it with its result. What
-happens next — fix and re-run, or not — is the user's call (P9). A re-run replaces the old
-result; a gate skipped is `--skip <gate>:<reason>`, recorded as not required, never left out.
+Command and artifact lookup: [gate commands](references/gate-commands.md).
 
 ## What `delivery.py` reads, and how
 

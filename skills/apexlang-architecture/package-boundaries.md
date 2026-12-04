@@ -176,6 +176,8 @@ package** (`back-end-conventions.md` §5). Do not wrap a `SELECT` in a package t
 single exception is an `f_*` **function** resolving an LOV or lookup value, which lives on the entity
 package that owns that value — never as a report's data source.
 
+**B4 — Native CRUD?** Apply the propose/evaluate/optimize review in SKILL.md before B1. If native processing covers the operation, record B4/native-crud. If inconclusive, stop for the human decision. Otherwise continue to package ownership.
+
 **B1 — Does it write exactly one entity, plus that entity's satellites?**
 → **entity package** (`pkg_<entity>`). This is most operations: CRUD, an entity's own rules, a
 transition that touches only that entity and its event rows.

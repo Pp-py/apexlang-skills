@@ -25,7 +25,7 @@ Run the procedures of `../package-boundaries.md` and record the first branch tha
 | Subject | Procedure | Branch → layer |
 |---|---|---|
 | a **rule** — uniqueness, a guard, a required field | A | A1 → `constraint` · A2 → `apx` · A3 → the package that owns the operation |
-| an **operation** — a save, a transition, a wizard's last step | B | B0 → `read` · B1 → `entity` · B2 → `entity-sequence` or `flow` · B3 → `integration` |
+| an **operation** — a save, a transition, a wizard's last step | B | B0 → `read` · B4 → `native-crud` (review the process comment and safeguards using SKILL.md) · B1 → `entity` · B2 → `entity-sequence` or `flow` · B3 → `integration` |
 
 Retention is one more rule decision, per entity that can be deleted: type `rule`, branch A3, layer `entity`, subject beginning `retention:`. `soft` is the default and needs no decision. `hard` needs one that names the dependents it removes (`retention: hard, dependents: <list>`), and says whether the package or an ON DELETE CASCADE removes them (`../back-end-conventions.md` section 6). apex-sentinel `FORM-SOFT-DELETE` and `FORM-HARD-DELETE` read it.
 
@@ -52,7 +52,7 @@ literals never count. Review each hit, then copy it into `redFlags`.
 
 | Red flag (`../SKILL.md`) | `code` | How to look |
 |---|---|---|
-| Automatic Row Processing, or a region bound to a table for writing | `AUTOMATIC_ROW_PROCESSING` | `arch-scan.py`: a process of one of the three types in Oracle's inventory (`autoRowProcessing`, `formAutoRowProcessing`, `interactiveGridAutoRowProcessing`) |
+| Automatic Row Processing without a process-level native-crud rationale | `AUTOMATIC_ROW_PROCESSING` | `arch-scan.py`: a process of one of the three types in Oracle's inventory (`autoRowProcessing`, `formAutoRowProcessing`, `interactiveGridAutoRowProcessing`) |
 | DML in a page process | `DML_IN_PAGE_PROCESS` | `arch-scan.py`: an `INSERT`/`UPDATE`/`DELETE`/`MERGE` statement in an `executeCode` process; a package call is fine |
 | a rule a job or REST call could bypass | `RULE_OUTSIDE_PACKAGE` | review: each page validation against the owning package's guards |
 | a package writing a table it does not own | `FOREIGN_TABLE_WRITE` | review: the DML in each package body against its entity and satellites |

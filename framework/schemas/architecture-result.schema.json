@@ -57,10 +57,10 @@
       "properties": {
         "subject": { "$ref": "common.schema.json#/$defs/safeText" },
         "type": { "description": "rule: procedure A (where a rule lives); operation: procedure B (which package owns it).", "enum": ["rule", "operation"] },
-        "branch": { "description": "The first branch that matched (package-boundaries.md).", "enum": ["A1", "A2", "A3", "B0", "B1", "B2", "B3"] },
+        "branch": { "description": "The first branch that matched (package-boundaries.md).", "enum": ["A1", "A2", "A3", "B0", "B1", "B2", "B3", "B4"] },
         "layer": {
-          "description": "constraint (A1) · apx (A2) · read: inline SQL or a v_* view (B0) · entity: pkg_<entity> (B1) · entity-sequence: the .apx calls entity packages in turn (B2, Test 2 not firing) · flow: pkg_<flow>_flow (B2) · integration: pkg_<system>_api (B3)",
-          "enum": ["constraint", "apx", "read", "entity", "entity-sequence", "flow", "integration"]
+          "description": "constraint (A1) · apx (A2) · read: inline SQL or a v_* view (B0) · native-crud: reviewed native row processing (B4) · entity: pkg_<entity> (B1) · entity-sequence: the .apx calls entity packages in turn (B2, Test 2 not firing) · flow: pkg_<flow>_flow (B2) · integration: pkg_<system>_api (B3)",
+          "enum": ["constraint", "apx", "read", "native-crud", "entity", "entity-sequence", "flow", "integration"]
         },
         "package": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_$#]{0,127}(\\.[A-Za-z][A-Za-z0-9_$#]{0,127})?$" },
         "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/evidenceRef" } }
@@ -75,7 +75,7 @@
           "description": "a rule is placed by procedure A, an operation by procedure B",
           "if": { "properties": { "type": { "const": "rule" } } },
           "then": { "properties": { "branch": { "enum": ["A1", "A2", "A3"] } } },
-          "else": { "properties": { "branch": { "enum": ["B0", "B1", "B2", "B3"] } } }
+          "else": { "properties": { "branch": { "enum": ["B0", "B1", "B2", "B3", "B4"] } } }
         }
       ]
     },

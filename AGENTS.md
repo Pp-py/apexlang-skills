@@ -9,15 +9,13 @@ Codex, opencode, Cursor, aider, …) working on an APEXlang app, load the releva
 ## The six skills
 
 1. **`skills/apexlang-architecture/SKILL.md`** — read it when deciding WHERE business logic,
-   validation, or DML belongs. Core rule: every write goes through a PL/SQL package (single
-   write-path); never region-bound Automatic Row Processing (DML). Which layer owns an operation
+   validation, or DML belongs. Core rule: choose reviewed native CRUD or an owning PL/SQL package per operation; ask the user when the choice remains inconclusive. Which layer owns an operation
    (entity / multi-entity flow / external-system integration), and when the answer is no package
    at all, is in `skills/apexlang-architecture/package-boundaries.md`; recipes in `recipes/`,
    backend conventions in `back-end-conventions.md`, the read-side contract in `ui-contracts.md`.
 
 2. **`skills/apex-sync-guard/SKILL.md`** — read it BEFORE running any `apex import` or
-   `apex export` (Oracle's `deploy-apex-app.sh` included: it runs `apex import` inside). Both are
-   total silent overwrites; the skill gates them behind a sync-check against the opposite replica,
+   `apex export` (Oracle's `deploy-apex-app.sh` included: it runs `apex import` inside). Full imports and exports overwrite the whole app; 26.2+ supports selected DEV files; the skill gates them behind a sync-check against the opposite replica,
    keyed to a recorded syncpoint. Never assume the Builder is clean because "the flow is
    source-first" — verify. Wiring (config + the Claude Code hook): `skills/apex-sync-guard/setup.md`;
    other agents call `scripts/apex-sync-check.sh` directly.
@@ -27,10 +25,7 @@ Codex, opencode, Cursor, aider, …) working on an APEXlang app, load the releva
    it never degrades to "validate/import succeeded". Setup in `skills/apex-sentinel/setup.md`,
    per-archetype checklists in `skills/apex-sentinel/checks/`.
 
-4. **`skills/apex-ux/SKILL.md`** — read it when designing, changing or reviewing a page's UI.
-   Criteria with IDs (`criteria/`) from WCAG 2.2 AA and Oracle's policies; a pattern catalog is
-   an example only. `scripts/ux-scan.py` (static) and `ux-check.py` (runtime, through `pw.sh`)
-   write a `ui-result`; the UI gate runs after Security when the app sets `"uiGate": true`.
+4. **`skills/apex-ux/SKILL.md`** — Oracle guides UI construction. Audit changed pages with axe and changed dialogs for focus; select manual criteria by change or finding. The UI gate follows Security when `"uiGate": true`.
 
 5. **`skills/apex-security/SKILL.md`** — read it before calling a change safe to deploy.
    Criteria with IDs (`criteria.md`); `scripts/sec-scan.py`, `plsql-scan.py`, `secrets-scan.py`,
