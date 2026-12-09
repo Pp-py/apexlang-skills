@@ -161,7 +161,7 @@ SQLCL_LAUNCHER='(^|[;&|(`[:space:]/\\])(sql|sql\.exe|sql\.bat|sqlcl)["'"'"']?([[
 # and so does every option. Missing them let `apex imp -i dir` through.
 IMPORT_SUB='(import|imp)'
 EXPORT_SUB='(export(-[[:alpha:]-]+)?|ex|exaa|exaw|exap|exco|exfe|exin|exsf|exwo)'
-IMPORT_FLAGS='-input|-i|-id|-alias|-al|-deployment|-d|-name|-n|-schema|-sch|-proxy|-pr|-image-prefix|-impr|-workspace|-ws|-workspaceid|-woi|-applicationid|-api'
+IMPORT_FLAGS='-files|-fi|-input|-i|-id|-alias|-al|-deployment|-d|-name|-n|-schema|-sch|-proxy|-pr|-image-prefix|-impr|-workspace|-ws|-workspaceid|-woi|-applicationid|-api'
 EXPORT_FLAGS='-applicationid|-api|-dir|-di|-exptype|-exty|-expcomponents|-exc|-split|-sp|-workspaceid|-woi|-expworkspace|-exwo|-instance|-in|-expsupportingobjects|-exso|-expfiles|-exfi|-expminimal|-exmi|-skipexportdate|-sked|-overwrite-files|-ovf'
 
 # A subcommand only counts as an invocation when one of its options follows it on

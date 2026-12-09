@@ -5,9 +5,7 @@ listed as such in [CAPABILITIES.md](CAPABILITIES.md) §Declared gaps.
 
 ## P1 — Single write path
 
-Every write to application data goes through a PL/SQL package; never region-bound
-Automatic Row Processing, never DML in a page process. The package is the one place a
-business rule holds, whatever reaches the table — a page, a job, a REST handler, SQLcl.
+Each operation has one reviewed write path: native CRUD for simple constrained row edits, or an owning package for domain behavior. Keep handwritten DML out of page processes.
 
 *Enforced by:* `apexlang-architecture` (procedures A/B in `package-boundaries.md`, red-flag
 scan) → the Architecture gate. A page process calls the package through `invokeApi`; a thin
@@ -15,7 +13,7 @@ scan) → the Architecture gate. A page process calls the package through `invok
 
 ## P2 — Single ownership
 
-Every concern has exactly one owner: each table one package, each rule one place, each
+Every concern has exactly one owner: each write operation one owner, each rule one place, each
 gate one producer, each topic one document. Two owners means two versions of the truth.
 
 *Enforced by:* package boundaries (architecture); one reader of `apex-sync.json` per

@@ -18,7 +18,7 @@ a sound application, though. Three failure modes survive a clean `validate`:
 
 - **Logic scatters.** Left alone, an agent bolts region-bound Automatic DML onto every grid and
   calls it simple — leaving no single place where a business rule holds.
-- **A sync erases work.** `apex import` replaces the whole app in the Builder; `apex export`
+- **A sync erases work.** A full `apex import` replaces the app in Builder (APEX 26.2+ can import selected DEV files); `apex export`
   replaces the whole working tree. Whichever replica held unsynchronized changes loses them,
   irreversibly and without a prompt.
 - **"It works" gets claimed from a green import.** `validate` proves grammar and `import` loads
@@ -40,11 +40,11 @@ Engineering guardrails    single write path · fail-closed gates · evidence, no
 
 | Oracle's skills provide | apexlang-skills provides |
 |---|---|
-| the APEXlang language, its grammar and component inventory | **where logic goes** — [`apexlang-architecture`](skills/apexlang-architecture/SKILL.md): every write through a PL/SQL package, one owner per table and per rule; 14 screen-archetype recipes and the data contracts behind cards, badges and links |
+| the APEXlang language, its grammar and component inventory | **where logic goes** — [`apexlang-architecture`](skills/apexlang-architecture/SKILL.md): native CRUD or an owning package according to the operation, one owner per table and per rule; 14 screen-archetype recipes and the data contracts behind cards, badges and links |
 | generation with policies and a local lint (26.1) | **whether an import/export is safe now** — [`apex-sync-guard`](skills/apex-sync-guard/SKILL.md): Builder↔git divergence against a recorded syncpoint, both directions, several apps per repo; a wrapper script and a blocking `PreToolUse` hook |
 | compilation (`apex validate` through SQLcl) | **whether the change works** — [`apex-sentinel`](skills/apex-sentinel/SKILL.md): the running page in a real browser, as a verified test user, criterion by criterion, with the data read back through SQLcl |
 | import / deploy and export | **the gates, their statuses and their evidence** — [`framework/`](framework/README.md) |
-| Universal Theme, and a UX Pattern Catalog app as an example | **whether the UI is usable and accessible** — [`apex-ux`](skills/apex-ux/SKILL.md): criteria with IDs from WCAG 2.2 AA and Oracle's policies, per archetype; a static scan of the `.apx` and runtime checks in the browser (axe-core, dialog focus) for the FAIL criteria, as the UI gate (opt-in per app, `uiGate`) |
+| Universal Theme, and a UX Pattern Catalog app as an example | **focused audits of the changed UI** — [`apex-ux`](skills/apex-ux/SKILL.md): criteria with IDs from WCAG 2.2 AA and Oracle's policies, per archetype; a static scan of the `.apx` and runtime checks in the browser (axe-core, dialog focus) for the FAIL criteria, as the UI gate (opt-in per app, `uiGate`) |
 | security policies and a lint (26.1, advisory) | **whether the app refuses what it must** — [`apex-security`](skills/apex-security/SKILL.md): a threat model and security criteria with IDs from Oracle's policies and OWASP ASVS 5.0; scans of the `.apx`, the packages and the tracked files, and runtime probes, as the Security gate (opt-in per app, `securityGate`) |
 | a deploy script that imports without validating (GAP-3) | **whether a task is verified** — [`apexlang-delivery`](skills/apexlang-delivery/SKILL.md): the gates in order for one task, the import lane with Validation before it, and `delivery.py`, which writes the task's `verification-manifest` from the results and adds no rule |
 

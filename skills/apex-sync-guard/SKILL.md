@@ -17,11 +17,11 @@ description: Use when about to run `apex import` or `apex export` on an APEXlang
 
 ## Overview
 
-`apex import` replaces the **entire app** in the Builder with the working tree. `apex export` writes the Builder over the **working tree**. Both are total, silent overwrites: whichever side held unsynchronized changes loses them, irreversibly. Git and the Builder are two replicas of the same app with no built-in record of their last common state — this skill maintains that record (the **syncpoint**) and gates both directions.
+A full `apex import` replaces the **entire app** in the Builder with the working tree. `apex export` writes the Builder over the **working tree**. These whole-app operations are silent overwrites: whichever side held unsynchronized changes loses them, irreversibly. Git and the Builder are two replicas of the same app with no built-in record of their last common state — this skill maintains that record (the **syncpoint**) and gates both directions.
 
 **Principle: cleanliness is verified, never assumed. No `apex import` or `apex export` runs until a sync-check against the opposite replica has PASSED in this session.**
 
-The check answers **two** questions, and both are reported. *Is anything destroyed?* — does the opposite replica hold work this operation would overwrite. *What is deployed?* — since import replaces the whole app, a PASS still pushes every LOCAL change accumulated since the syncpoint, not just today's edit. The second half never blocks (every legitimate import has a payload), but it is printed on every PASS: an app that quietly starts behaving like the last four days of commits is a surprise worth one paragraph of output.
+The check answers **two** questions, and both are reported. *Is anything destroyed?* — does the opposite replica hold work this operation would overwrite. *What is deployed?* — since a full import replaces the whole app, a PASS still pushes every LOCAL change accumulated since the syncpoint, not just today's edit. The second half never blocks (every legitimate import has a payload), but it is printed on every PASS: an app that quietly starts behaving like the last four days of commits is a surprise worth one paragraph of output.
 
 Division of labor: this skill decides whether it is **SAFE** to import/export *now*. Oracle's APEXlang skills stay the **HOW** (grammar, `apexlang-compile`, `apexlang-deploy`); `apexlang-architecture` decides **WHERE** logic goes; `apex-sentinel` proves the result **WORKS**.
 
@@ -40,7 +40,9 @@ All operations go through `scripts/apex-sync-check.sh` in this skill's directory
 3. Otherwise **CONFLICT** with the per-file diff plus the who/when report → resolve (next section), then re-run.
 4. On every PASS it then prints the **deploy payload** — BASE vs LOCAL, plus how many commits touched the source dir since the syncpoint. Read it before importing: that is the change set the Builder is about to receive. `status` prints it too, without needing an export.
 
-**What counts as an import.** Not just `apex import`: Oracle's `deploy-apex-app.sh` (26.1 and 26.2 — the only import lane on 26.2) and the 26.1 `apexctl … runtime roundtrip` issue `apex import` where the command line never shows it. Same total overwrite, different text — `check-import` gates them all, and the hook recognizes them: `references/import-lanes.md`.
+**File-level DEV import (26.2+).** After a whole-app PASS with an unchanged Builder, the guard suggests a SQLcl command when LOCAL and the fresh export have matching 26.2+ MMD and the entire payload consists of added or modified page or LOV files. Confirm this is DEV, SQLcl supports `help apex import` → `-files`, and dependencies are deployed or included. Run from the repo root through the checked connection. Use the printed list exactly; recheck if it changes. Keep production, bootstrap, deletions, renames and unsupported components on the full path. Coordinate concurrent Builder edits until record-sync finishes: the marker does not lock the app. The guard still compares and records whole-app snapshots; unrelated Builder conflicts still require reconciliation. [Oracle SQLcl syntax](https://docs.oracle.com/en/database/oracle/apex/26.2/apxdc/using-sqlcl-apexlang.html) · [Oracle file-level import constraints](https://blogs.oracle.com/apex/introducing-file-level-import-with-apexlang-in-oracle-apex).
+
+**What counts as an import.** Not just `apex import`: Oracle's `deploy-apex-app.sh` (26.1 and 26.2 — a full-app lane on 26.2) and the 26.1 `apexctl … runtime roundtrip` issue `apex import` where the command line never shows it. Same total overwrite, different text — `check-import` gates them all, and the hook recognizes them: `references/import-lanes.md`.
 
 **Pre-export** — `apex-sync-check.sh check-export`:
 Fails if the APEXlang source dir has uncommitted or untracked changes (other apps' dirs excluded) — the export would clobber them. Commit or stash first, then re-run.
@@ -72,7 +74,7 @@ Per differing file: changed only in the Builder → copy it from the kept export
 | "I'll export a backup first and sort it out later" | A backup nobody diffs is a graveyard. `check-import` both snapshots AND diffs — same cost, actual protection. |
 | "It's only DEV, worst case we redo it" | The unexported Builder changes ARE the work being destroyed. |
 | "I didn't run `apex import`, I ran `runtime roundtrip`" | Same write to the Builder, issued inside a SQLcl subprocess. The official lane is still an import; it needs the same PASS. |
-| "The import only pushes the change I just made" | It replaces the whole app with LOCAL — every commit since the syncpoint lands at once. Read the deploy payload the PASS prints before you run it. |
+| "The import only pushes the change I just made" | A full import replaces the whole app with LOCAL — every commit since the syncpoint lands at once. Read the deploy payload the PASS prints before you run it. |
 
 ## Red flags — you are about to violate the gate
 

@@ -51,7 +51,7 @@ def scan_apx(text, r, flag, advise):
         if c.kind != "process":
             continue
         kind = prop(c, "type")[0]
-        if kind in ARP:
+        if kind in ARP and not re.match(r"^native-crud:\s*\S", prop(c, "comments")[0]):
             flag("AUTOMATIC_ROW_PROCESSING", r, prop(c, "type")[1], f"process {c.name}: {kind}")
         if kind != "executeCode" or "source.plsqlCode" not in c.props:
             continue

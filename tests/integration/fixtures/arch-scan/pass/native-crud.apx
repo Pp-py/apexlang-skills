@@ -1,0 +1,8 @@
+page 21 (
+    name: Type catalog
+    process save-type (
+        name: Save type
+        type: formAutoRowProcessing
+        comments: native-crud: administrator maintains one row with a unique type code
+    )
+)

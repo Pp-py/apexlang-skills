@@ -56,12 +56,16 @@ import json
 import os
 import re
 import sys
+import subprocess
+import tempfile
+from pathlib import Path
 from datetime import datetime
 from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "framework", "lib"))
-from result import RE_RUN, RE_TASK, Stop, context, rel, runtime_target, scrub, tree  # noqa: E402
+from apx import parse, walk, prop, ParseError
+from result import ROOT, RE_RUN, RE_TASK, Stop, context, rel, runtime_target, scrub, tree  # noqa: E402
 
 SCHEMAS = os.path.join(HERE, "..", "..", "..", "framework", "schemas")
 ORDER = ["architecture", "validation", "package", "sync", "runtime", "security", "ui"]
@@ -193,8 +197,8 @@ def misfiled(doc, want):
 
 
 class Reader:
-    def __init__(self, task, task_dir, check, run=None):
-        self.task, self.dir, self.check, self.now, self.run = task, task_dir, check, tree(), run
+    def __init__(self, task, task_dir, check, run=None, now=None):
+        self.task, self.dir, self.check, self.now, self.run = task, task_dir, check, now or tree(), run
         self.doc = {}                      # file name -> the result, once valid, fresh and this destination's
 
     def result(self, name, kind, want=None, also=None):
@@ -318,6 +322,69 @@ def validation(reader, keys):
     return "UNKNOWN", ev, "exit 0 without `Validation successful` (a Spanish JVM? UP-1) — never read as PASS"
 
 
+def changed_files(base):
+    def names(*args):
+        p = subprocess.run(["git", "-C", ROOT, *args], capture_output=True)
+        if p.returncode:
+            raise Stop("BLOCKED", "BAD_BASE", "cannot determine the task diff; check --base")
+        return {os.fsdecode(n) for n in p.stdout.split(b"\0") if n}
+
+    if base.startswith("-"):
+        raise Stop("BLOCKED", "BAD_BASE", "--base must be a Git revision")
+    return sorted(names("diff", "--no-renames", "--name-only", "-z", base, "--")
+                  | names("ls-files", "--others", "--exclude-standard", "-z"))
+
+
+def native_only(changes, settings, alias, architecture):
+    """Conservative exclusion: every changed path is a reviewed page, with only native processes."""
+    if not changes or not architecture or architecture["status"] != "PASS":
+        return False
+    reviewed = {(e.get("path"), e.get("sha256")) for d in architecture["decisions"]
+                if d["type"] == "operation" and d["branch"] == "B4" and d["layer"] == "native-crud"
+                for e in d["evidence"] if e["kind"] == "file"}
+    pages = Path(settings.get("apexlangDir", "src")) / alias / "pages"
+    for name in changes:
+        path = Path(ROOT) / name
+        if Path(name).parent != pages or path.suffix != ".apx" or path.resolve() != path or not path.is_file():
+            return False
+        try:
+            if (name, sha256(path)) not in reviewed:
+                return False
+            text = path.read_text(encoding="utf-8")
+            nodes = list(walk(parse(text.splitlines())))
+            processes = [c for c in nodes if c.kind == "process"]
+            if not processes or not nodes or nodes[0].kind != "page":
+                return False
+            if any(prop(c, "type")[0] not in {"autoRowProcessing", "formAutoRowProcessing", "interactiveGridAutoRowProcessing"}
+                   or not re.match(r"^native-crud:\s*\S", prop(c, "comments")[0]) for c in processes):
+                return False
+            # Opaque code and qualified identifiers need the package producer's review.
+            if re.search(r'```|\w\s*\.\s*\w|"\s*\.|\.\s*"|invokeApi|plsql', text, re.I):
+                return False
+        except (ParseError, OSError, UnicodeError):
+            return False
+    return True
+
+
+def local_reviews(changes, alias=None):
+    """Independent source diagnostics, deliberately outside the delivery evidence lane."""
+    skills = Path(HERE).parents[1]
+    sources = [p for p in changes if (Path(ROOT) / p).is_file()
+               and p.endswith((".apx", ".sql", ".pkb", ".pks", ".pls"))]
+    pages = [p for p in sources if p.endswith(".apx")]
+    actions = []
+    for tool, paths in [("apexlang-architecture/scripts/arch-scan.py", sources),
+                        ("apex-security/scripts/sec-scan.py", pages),
+                        ("apex-security/scripts/plsql-scan.py", sources),
+                        ("apex-ux/scripts/ux-scan.py", pages)]:
+        if paths:
+            architecture = tool.endswith("/arch-scan.py")
+            args = ["--app", alias] if alias and not architecture else []
+            actions.append({"scope": "changed source only", "command":
+                            [sys.executable, str(skills / tool), *args, *["./" + p for p in paths]]})
+    return actions
+
+
 def main(argv):
     for stream in (sys.stdout, sys.stderr):     # Windows defaults to cp1252: the report is UTF-8
         try:
@@ -326,6 +393,8 @@ def main(argv):
             pass
     ap = argparse.ArgumentParser(description="apexlang-delivery: the task's gates, as a verification-manifest")
     ap.add_argument("--task", required=True)
+    ap.add_argument("--plan", action="store_true", help="preview gates and fresh evidence without writing a manifest")
+    ap.add_argument("--base", help="Git revision immediately before the whole task; enables reviewed native CRUD exclusion")
     ap.add_argument("--app")
     ap.add_argument("--env")
     ap.add_argument("--skip", action="append", default=[], metavar="GATE:REASON")
@@ -336,7 +405,7 @@ def main(argv):
                     help="a page the change touched, as in ui-<key>-runtime-<page>.json; :dialog if it opens a dialog")
     a = ap.parse_args(argv)
     manifest = {"kind": "verification-manifest", "schemaVersion": 1, "status": "UNKNOWN",
-                "context": context(a.task, "apexlang-delivery"), "gates": []}
+                "context": {} if a.plan else context(a.task, "apexlang-delivery"), "gates": []}
     try:
         if not RE_TASK.match(a.task):
             raise Stop("BLOCKED", "BAD_TASK", f"--task must match {RE_TASK.pattern}")
@@ -375,15 +444,33 @@ def main(argv):
             if token in pages:
                 raise Stop("BLOCKED", "BAD_PAGE", f"--page {token} is given twice: declare each page once, with :dialog if it opens one")
             pages[token] = bool(sep)
-        alias, task_dir, settings, key = runtime_target(a.app, a.task, a.env)
+        changes = changed_files(a.base or "HEAD") if a.plan or a.base else []
+        try:
+            alias, task_dir, settings, key = runtime_target(a.app, a.task, a.env, create=not a.plan)
+        except Stop as error:
+            if not a.plan or error.code not in {"APP_REQUIRED", "ENV_REQUIRED", "ENV_UNKNOWN", "APP_UNKNOWN"}:
+                raise
+            print(json.dumps({"kind": "delivery-plan", "app": None, "environment": a.env,
+                              "base": a.base or "HEAD", "changedFiles": changes, "gates": [],
+                              "deliveryBlockers": [{"gate": "destination", "reason": error.message}],
+                              "parallelLocalWork": local_reviews(changes), "nextGate": None,
+                              "nextCommand": None, "nextStep": "Identify the target app to assess its gates."}, indent=2))
+            return 0
         if not alias or not task_dir:
             raise Stop("BLOCKED", "APP_REQUIRED", "name the app (--app) or keep one app in apex-sync.json")
-        if not settings:        # additive note, no change of status or exit: the aggregator reads files and never imports
+        if not settings and not a.plan:        # additive note, no change of status or exit: the aggregator reads files and never imports
             print("delivery: apex-sync.json not found: Sync, Validation and Runtime cannot PASS; run apex-sync-check.sh apps",
                   file=sys.stderr)
         name, check = schema_checker()
         manifest["schemaCheck"] = name
-        reader = Reader(a.task, task_dir, check, a.run)
+        if a.plan:
+            with tempfile.TemporaryDirectory() as scratch:
+                current = tree(scratch)
+            if not current:
+                raise Stop("UNKNOWN", "NO_TREE", "cannot establish evidence freshness")
+        else:
+            current = None
+        reader = Reader(a.task, task_dir, check, a.run, current)
         if not reader.now:
             raise Stop("UNKNOWN", "NO_TREE", "git cannot hash the working tree here: no result can be proven fresh")
         opt = {"package": "packageGate", "security": "securityGate", "ui": "uiGate"}
@@ -392,7 +479,14 @@ def main(argv):
             entry = {"gate": gate}
             if gate != "architecture":
                 entry["app"] = alias
-            if gate in skips:
+            if (gate == "package" and a.base and settings and settings.get("packageGate") is True
+                    and gate not in skips and gate not in exits and not any(g == gate for g, _ in pexits)
+                    and notes[0][1]["status"] == "PASS"
+                    and not os.path.lexists(os.path.join(task_dir, f"package-{key}.json"))
+                    and native_only(changes, settings, alias, reader.doc.get("architecture.json"))):
+                entry.update(required=False, status="NOT_RUN", excludedBy="skip",
+                             notApplicableReason="B4 reviewed native CRUD only; no package reference in the task diff")
+            elif gate in skips:
                 entry.update(required=False, status="NOT_RUN", notApplicableReason=skips[gate], excludedBy="skip")
             elif gate in opt and (settings or {}).get(opt[gate]) is not True:
                 entry.update(required=False, status="NOT_RUN", excludedBy="config",
@@ -472,7 +566,43 @@ def main(argv):
             notes.append((gate, entry, seen if entry["required"] else [entry["notApplicableReason"]]))
         required = [g["status"] for g in manifest["gates"] if g["required"]]
         manifest["status"] = worst(required)
-        report(notes, a, alias)
+        if not a.plan:
+            report(notes, a, alias)
+        if a.plan:
+            nxt = next((g for g in manifest["gates"] if g["required"] and g["status"] != "PASS"), None)
+            hint = HINT[nxt["gate"]].format(task=a.task, alias=alias, env=f" --env {a.env}" if a.env else "") if nxt and nxt["status"] == "NOT_RUN" else None
+            command = None
+            if hint:
+                skills = Path(HERE).parents[1]
+                source = str(Path((settings or {}).get("apexlangDir") or "src") / alias)
+                target_args = ["--app", alias, "--task", a.task] + (["--env", a.env] if a.env else [])
+                commands = {
+                    "architecture": [sys.executable, str(skills / "apexlang-architecture/scripts/arch-scan.py"),
+                                     *([p for p in changes if p.endswith((".apx", ".sql", ".pkb", ".pks", ".pls"))
+                                        and (Path(ROOT) / p).is_file()] or [source])],
+                    "sync": ["bash", str(skills / "apex-sync-guard/scripts/apex-sync-check.sh"), "check-import", *target_args],
+                    "package": [sys.executable, str(skills / "apex-sentinel/scripts/pkg-check.py"), *target_args, source],
+                }
+                command = commands.get(nxt["gate"])
+            blockers = []
+            for gate, entry, details in notes:
+                if not entry["required"] or entry["status"] == "PASS":
+                    continue
+                reasons = list(details) if entry["status"] in ("FAIL", "CONFLICT", "BLOCKED", "UNKNOWN") else []
+                if gate in ("sync", "package") and not (settings or {}).get("sqlclConnection"):
+                    reasons.append("Missing saved SQLcl connection for this destination.")
+                if gate == "runtime" and not (settings or {}).get("runtimeUrl"):
+                    reasons.append("Supply the runtime URL for the walkthrough.")
+                if reasons:
+                    blockers.append({"gate": gate, "reason": " ".join(reasons)})
+            if nxt and any(b["gate"] == nxt["gate"] for b in blockers):
+                command = None
+                hint = next(b["reason"] for b in blockers if b["gate"] == nxt["gate"])
+            print(json.dumps({"kind": "delivery-plan", "base": a.base or "HEAD", "app": alias,
+                              "deliveryBlockers": blockers, "parallelLocalWork": local_reviews(changes, alias) if nxt else [],
+                              "environment": a.env, "changedFiles": changes, "gates": manifest["gates"],
+                              "nextGate": nxt["gate"] if nxt else None, "nextStep": hint, "nextCommand": command}, indent=2))
+            return 0
     except Stop as s:                            # no manifest: nothing was read
         print(f"delivery: {s.status} ({s.code}) — {s.message}", file=sys.stderr)
         return EXIT[s.status]

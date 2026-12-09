@@ -62,15 +62,20 @@ def scrub(text):
     return text
 
 
-def tree():
+def tree(scratch=None):
     """The working tree as git would commit it with `git add -A` — tracked and untracked
     files, ignored ones left out — hashed through a copy of the index, so the real index is
     never touched. The same hash apex-sync-check.sh records. None when git cannot say."""
     gd = git("rev-parse", "--absolute-git-dir")
     if not gd:
         return None
-    idx = os.path.join(gd, f"apex-sync-tree.{os.getpid()}.idx")
+    idx = os.path.join(scratch or gd, f"apex-sync-tree.{os.getpid()}.idx")
     env = dict(os.environ, GIT_INDEX_FILE=idx)
+    if scratch:
+        objects = git("rev-parse", "--path-format=absolute", "--git-path", "objects")
+        if not objects:
+            return None
+        env.update(GIT_OBJECT_DIRECTORY=scratch, GIT_ALTERNATE_OBJECT_DIRECTORIES=objects)
     env.pop("GIT_ATTR_NOSYSTEM", None)
     try:
         if os.path.isfile(os.path.join(gd, "index")):
@@ -112,7 +117,7 @@ def context(task, skill):
     return ctx
 
 
-def target(app, task, env=None):
+def target(app, task, env=None, *, create=True):
     """(alias or None, task dir or None, settings). The alias: --app, else apex-sync.json's one
     app. settings: the app's own keys over the top-level defaults — and, with env, that
     environment's over both — {} when there is no config; None when the config lists several
@@ -150,6 +155,8 @@ def target(app, task, env=None):
     if not isinstance(ev, str) or not ev or ev.startswith("/") or "\\" in ev or ":" in ev or ".." in ev.split("/"):
         raise Stop("BLOCKED", "BAD_CONFIG", "apex-sync.json: evidenceDir must be a relative directory below the repo root")
     base = os.path.join(ROOT, ev)
+    if not create:
+        return app, os.path.join(base, task), settings
     try:
         os.makedirs(os.path.join(base, task), exist_ok=True)
         gi = os.path.join(base, ".gitignore")
@@ -161,10 +168,10 @@ def target(app, task, env=None):
     return app, os.path.join(base, task), settings
 
 
-def runtime_target(app, task, env):
+def runtime_target(app, task, env, *, create=True):
     """target() for a check that ran against one Builder: (alias, task dir, settings, key) — key
     is the alias, or alias.env. An app with environments needs the one it ran against (R-1)."""
-    alias, task_dir, settings = target(app, task, env)
+    alias, task_dir, settings = target(app, task, env, create=create)
     envs = (settings or {}).get("environments")
     if env is None and isinstance(envs, dict) and envs:
         raise Stop("BLOCKED", "ENV_REQUIRED", f"app '{alias or app}' declares environments ({', '.join(envs)}): name the one verified with --env")

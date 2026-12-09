@@ -628,6 +628,28 @@ eol_note() {  # $1 = tree_diff output
 # `apex import` replaces the whole app, a silent PASS can push a backlog that
 # accumulated over days, changing behaviour nobody was expecting to change today.
 # Reported, never gating: every legitimate import has a payload.
+# A suggestion only: the existing whole-app conflict check and marker still apply.
+file_import_hint() {
+  local changes=$1 remote=$2 version path status paths=""
+  [[ -z "$ENV" || "$ENV" == dev || "$ENV" == development ]] || return 0
+  [[ "$SRC_REL" =~ ^[a-zA-Z0-9_./-]+$ ]] || return 0
+  for path in "$APP_SRC" "$remote"; do
+    [[ -f "$path/.apex/apexlang.json" ]] || return 0
+    json_get "$path/.apex/apexlang.json" mmdVersion || return 0
+    [[ "$JG" =~ ^([0-9]{2})\.([0-9]+)\. ]] || return 0
+    (( 10#${BASH_REMATCH[1]} > 26 || (10#${BASH_REMATCH[1]} == 26 && 10#${BASH_REMATCH[2]} >= 2) )) || return 0
+    [[ -z "${version:-}" || "$version" == "$JG" ]] || return 0
+    version=$JG
+  done
+  while IFS=$'	' read -r status path; do
+    [[ "$status" == A || "$status" == M ]] || return 0
+    [[ "$path" =~ ^(pages|shared-components/lovs)/[a-zA-Z0-9_-]+\.apx$ ]] || return 0
+    paths+=" $SRC_REL/$path"
+  done <<<"$changes"
+  note "DEV only, from the repo root, if SQLcl help apex import lists -files and all dependencies are present:"
+  note "apex import -input $SRC_REL -files$paths"
+}
+
 payload_report() {  # $1 = materialized BASE app dir
   local dif n recorded="" commits head="" log
   tree_diff "$1" "$APP_SRC"; blocking "$TD"; dif=$BL
@@ -653,10 +675,11 @@ payload_report() {  # $1 = materialized BASE app dir
     commits="?"
   fi
   R_PAYLOAD_COMMITS=$commits
-  note "This import DEPLOYS the accumulated LOCAL backlog — \`apex import\` replaces the WHOLE app:"
+  note "A full import DEPLOYS the accumulated LOCAL backlog — \`apex import\` replaces the WHOLE app:"
   note "(A = new in LOCAL, M = differs, D = removed from LOCAL)"
   indent <<<"$dif"
   note "$n file(s), $commits commit(s) touching $SRC_REL since the syncpoint${recorded:+ ($recorded)}"
+  if [[ -n "${2:-}" ]]; then file_import_hint "$dif" "$2"; fi
   note "(may include formatting-only entries: LOCAL is hand-edited, BASE is the exporter's canonical form)"
 }
 
@@ -1029,7 +1052,7 @@ cmd_check_import() {
   if [[ -z "$BL" ]]; then
     pass BUILDER_UNCHANGED "Builder untouched since last syncpoint. Safe to import."
     eol_note "$dif"
-    payload_report "$base"
+    payload_report "$base" "$scratch/$ALIAS"
     return 0
   fi
 

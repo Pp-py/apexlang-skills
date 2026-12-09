@@ -29,6 +29,15 @@ lists the ones that scroll, and `keyboard: false` is a scroll region a keyboard 
 operate each action of the page's main flow at that width and say which you could not reach or
 operate. The lists are candidates: a Universal Theme off-canvas part can show up and be fine.
 
+When saving or cancelling displays a success message, keep the phone viewport and use
+the next primary action while the message is still visible. At the action's visible
+center, check that the top element is the control or its descendant, then tap that
+point and verify the expected destination or page state. Record the viewport, action,
+hit element and resulting state. A message intercepting the touch is a failed interaction
+even if it disappears later. If the message vanished before the check, record the
+interaction as untested. A forced click or waiting for the overlay to disappear skips
+the state under test.
+
 ```js
 () => {
   const de = document.documentElement, out = { pageOverflowsX: de.scrollWidth > de.clientWidth + 1, clipped: [], scrollers: [] };

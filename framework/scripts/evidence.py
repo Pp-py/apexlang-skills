@@ -52,7 +52,7 @@ DRAFT = {"runtime": {"check", "backend", "login", "criteria", "evidence", "targe
          "architecture": {"decisions", "redFlags", "missingInputs", "evidence", "app"}}
 SKILL = {"runtime": "apex-sentinel", "architecture": "apexlang-architecture"}
 LAYERS = {"A1": {"constraint"}, "A2": {"apx"}, "A3": {"entity", "flow", "integration"}, "B0": {"read"},
-          "B1": {"entity"}, "B2": {"entity-sequence", "flow"}, "B3": {"integration"}}
+          "B4": {"native-crud"}, "B1": {"entity"}, "B2": {"entity-sequence", "flow"}, "B3": {"integration"}}
 
 
 class Refuse(Exception):

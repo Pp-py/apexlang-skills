@@ -270,6 +270,36 @@ else
   echo "skip the python-fallback case: no python3"
 fi
 
+# Isolate the file-level planner from the other replica histories.
+file_import_case() (
+  local version=$1 mode=$2
+  mkdir -p "$WORK/file-$version-$mode"
+  cd "$WORK/file-$version-$mode" || exit 1
+  git init -q
+  git config user.email test@example.com
+  git config user.name test
+  cp "$WORK/proj/apex-sync.json" .
+  mkdir -p src/demo/{.apex,pages}
+  cp "$WORK/proj/src/demo/application.apx" src/demo/
+  printf '{"mmdVersion":"%s.0+1"}\n' "$version" > src/demo/.apex/apexlang.json
+  git add -A && git -c commit.gpgsign=false commit -qm baseline || exit 1
+  export FAKE_REMOTE="$WORK/remote-$version-$mode"
+  mkdir -p "$FAKE_REMOTE" && cp -r src/demo "$FAKE_REMOTE/"
+  "$CHK" check-import >/dev/null && "$CHK" record-sync >/dev/null || exit 1
+  cp "$WORK/proj/src/demo/p30.apx" src/demo/pages/p00030-one.apx
+  if [[ "$mode" == mixed ]]; then echo changed >> src/demo/application.apx; fi
+  local output
+  output=$("$CHK" check-import) || exit 1
+  if [[ "$version/$mode" == 26.2/page ]]; then
+    [[ "$output" == *'apex import -input src/demo -files src/demo/pages/p00030-one.apx'* ]]
+  else
+    [[ "$output" != *' -files src/demo/'* ]]
+  fi
+)
+expect "26.2 eligible page yields targeted SQLcl command" 0 file_import_case 26.2 page
+expect "26.1 retains full import" 0 file_import_case 26.1 page
+expect "26.2 mixed payload retains full import" 0 file_import_case 26.2 mixed
+
 # --- deploy payload. A PASS says the import destroys nothing; it must also say what
 # the import PUSHES, because `apex import` replaces the whole app with the LOCAL
 # backlog accumulated since the syncpoint.
@@ -398,6 +428,8 @@ expect "hook: fresh marker allows apex import"               0 hook_in_proj "ape
 expect "hook: fresh marker allows it under PowerShell too"   0 hook_in_proj "apex import -applicationid 100" PowerShell
 rm -f "$WORK/proj/.git/apex-sync/demo/"check-ok.*
 expect "hook: no marker blocks apex import"                  2 hook_in_proj "apex import -applicationid 100"
+expect "hook: file-only import needs a fresh check too"       2 hook_in_proj "apex import -files pages/p00030-one.apx"
+expect "hook: short file selector needs a fresh check"        2 hook_in_proj "apex imp -fi pages/p00030-one.apx"
 # The verdict must come from the command TEXT, never from which shell tool asked:
 # both tools carry the same tool_input.command, and the hook runs nothing of the
 # caller's shell. That is what makes widening the matcher safe.

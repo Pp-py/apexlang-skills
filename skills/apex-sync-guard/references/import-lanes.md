@@ -1,12 +1,11 @@
 # What counts as an import
 
-Not just `apex import`. Every lane below is the same total overwrite of the Builder with a
-different command text; `check-import` gates them all, and the hook recognizes them:
+Not just `apex import`. SQLcl 26.2-compatible clients can import selected files in DEV via `-files`. The other lanes below import the whole app; `check-import` gates them all, and the hook recognizes them:
 
 | Lane | Command | Oracle version |
 |---|---|---|
 | SQLcl directly | `apex import` / `apex imp`, with an option (`-input`/`-i`, `-id`, …) or a SQLcl launcher in the command — a bare `apex import` imports the **current directory** | any |
-| Oracle's deploy script | `apexlang-deploy/scripts/deploy-apex-app.sh <app-directory>` — it issues `apex import -input "$app_directory"` inside its own heredoc, so the phrase never reaches the command line | 26.1 and 26.2 (the only import lane on 26.2) |
+| Oracle's deploy script | `apexlang-deploy/scripts/deploy-apex-app.sh <app-directory>` — it issues `apex import -input "$app_directory"` inside its own heredoc, so the phrase never reaches the command line | 26.1 and 26.2 |
 | the generation package's roundtrip | `apexctl … runtime roundtrip --import-intent validate-and-import` — it builds a SQLcl script holding `apex import -input …` and runs it in a subprocess (`apexlang-generation/references/ops/runtime-gates.md` §Canonical Validation 9) | 26.1 |
 
 The hook gates `runtime roundtrip` whatever its intent says: the default intent is
