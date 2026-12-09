@@ -2,6 +2,7 @@
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -23,7 +24,7 @@ with tempfile.TemporaryDirectory() as directory:
     page = repo / PAGE
     page.parent.mkdir(parents=True)
     page.write_bytes((ROOT / "tests/integration/fixtures/arch-scan/pass/native-crud.apx").read_bytes())
-    args = ("python3", str(SCRIPT), "--task", "T-42", "--base", "HEAD")
+    args = (sys.executable, str(SCRIPT), "--task", "T-42", "--base", "HEAD")
     objects = repo / ".git/objects"
     before = set(objects.rglob("*"))
     plan = json.loads(run(*args, "--plan").stdout)

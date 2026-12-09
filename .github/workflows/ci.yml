@@ -78,7 +78,9 @@ jobs:
       - name: apexlang-delivery aggregator (stamped results, a real Validation capture)
         run: bash tests/integration/delivery.sh
       - name: delivery --plan routing and the change-type classifier (disposable git repos)
-        run: python tests/integration/delivery-plan.py && python tests/integration/route-classify.py
+        run: |
+          PY=$(command -v python3 || command -v python)
+          "$PY" tests/integration/delivery-plan.py && "$PY" tests/integration/route-classify.py
       - name: producers claim their destination (GAP-14 B, .prev, lock, killed producer)
         run: bash tests/integration/claim.sh
       - name: the CI example's scan step, verbatim, over the examples
