@@ -125,6 +125,14 @@ echo x > tracked.txt
 run "the working tree changed since → NOT_RUN" 4 --task T-1
 if q "g['architecture']['status'] == 'NOT_RUN'" && says "the working tree changed since"; then ok "a changed tree makes every result stale"; else bad "changed tree: not stale"; fi
 rm tracked.txt
+# notes written after the gates: only Markdown changed, nothing deployed or rendered changed
+mkdir -p docs; echo "# notas" > NOTAS.md; echo "x" > docs/readme.MD
+run "only Markdown changed since → still PASS" 0 --task T-1
+if q "d['status'] == 'PASS'" && says "(only Markdown changed since)"; then ok "Markdown-only change: results stay fresh, and it is said"; else bad "Markdown-only change: made stale"; fi
+echo x > tracked.txt
+run "Markdown plus another file → NOT_RUN" 4 --task T-1
+if says "the working tree changed since"; then ok "Markdown with any other change: stale as before"; else bad "mixed change: not stale"; fi
+rm -rf tracked.txt NOTAS.md docs
 
 # --- invalid results are UNKNOWN, never read
 "$PY" - "$T/runtime-hr.json" <<'PY'

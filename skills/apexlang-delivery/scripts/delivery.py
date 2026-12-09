@@ -50,11 +50,13 @@ Exit:   0 PASS · 1 FAIL or CONFLICT · 2 BLOCKED · 3 UNKNOWN · 4 NOT_RUN (a r
         not run yet, or its result is stale) — only 0 authorizes calling the task verified.
 """
 import argparse
+import atexit
 import glob
 import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import subprocess
 import tempfile
@@ -65,7 +67,7 @@ from urllib.parse import urlsplit
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "framework", "lib"))
 from apx import native_crud_reason, parse, walk, prop, ParseError
-from result import ROOT, RE_RUN, RE_TASK, Stop, context, rel, runtime_target, scrub, tree  # noqa: E402
+from result import ROOT, RE_RUN, RE_TASK, Stop, context, inert_since, rel, runtime_target, scrub, tree  # noqa: E402
 
 SCHEMAS = os.path.join(HERE, "..", "..", "..", "framework", "schemas")
 ORDER = ["architecture", "validation", "package", "sync", "runtime", "security", "ui"]
@@ -197,8 +199,9 @@ def misfiled(doc, want):
 
 
 class Reader:
-    def __init__(self, task, task_dir, check, run=None, now=None):
+    def __init__(self, task, task_dir, check, run=None, now=None, objects=None):
         self.task, self.dir, self.check, self.now, self.run = task, task_dir, check, now or tree(), run
+        self.objects = objects             # where the current tree's objects are, for a --plan preview
         self.doc = {}                      # file name -> the result, once valid, fresh and this destination's
 
     def result(self, name, kind, want=None, also=None):
@@ -221,11 +224,12 @@ class Reader:
         ctx = doc["context"]
         then = ctx.get("repo", {}).get("tree")
         got_run = ctx.get("runId")
+        inert = then and then != self.now and not name.endswith("-secrets.json") and self.inert(then)
         stale = (f"made for task {ctx.get('task')}" if ctx.get("task") != self.task
                  else f"made in run {got_run}, this is run {self.run}" if self.run and got_run and got_run != self.run
                  else f"records no run, this is run {self.run}" if self.run and not got_run
                  else "records no working tree" if not then
-                 else "the working tree changed since" if then != self.now else "")
+                 else "the working tree changed since" if then != self.now and not inert else "")
         if stale:
             return "NOT_RUN", cite, f"{name}: stale — {stale}; run it again"
         wrong = misfiled(doc, want or {})
@@ -235,7 +239,10 @@ class Reader:
         more = also(doc) if also and doc["status"] == "PASS" else ""     # only a PASS needs more than it says
         if more:
             return "NOT_RUN", cite, f"{name}: {more}"
-        return doc["status"], cite, f"{name}: {doc['status']}"
+        return doc["status"], cite, f"{name}: {doc['status']}" + (" (only Markdown changed since)" if inert else "")
+
+    def inert(self, then):
+        return inert_since(then, self.now, self.objects)
 
 
 def page_check(token, dialog):
@@ -305,7 +312,7 @@ def validation(reader, keys):
              else f"made in run {m.get('runId')}, this is run {reader.run}" if reader.run and m.get("runId") and m.get("runId") != reader.run
              else f"records no run, this is run {reader.run}" if reader.run and not m.get("runId")
              else "records no working tree" if not m.get("tree")
-             else "the working tree changed since" if m.get("tree") != reader.now else "")
+             else "the working tree changed since" if m.get("tree") != reader.now and not reader.inert(m["tree"]) else "")
     if stale:
         return "NOT_RUN", [], f"the Validation capture is stale — {stale}; run it again"
     ev = [{"kind": "file", "path": rel(out), "sha256": sha256(out)}]
@@ -463,14 +470,17 @@ def main(argv):
                   file=sys.stderr)
         name, check = schema_checker()
         manifest["schemaCheck"] = name
+        scratch = None
         if a.plan:
-            with tempfile.TemporaryDirectory() as scratch:
-                current = tree(scratch)
+            # kept until the process ends: the Markdown-only rule reads the current tree's objects there
+            scratch = tempfile.mkdtemp(prefix="delivery-plan-")
+            atexit.register(shutil.rmtree, scratch, True)
+            current = tree(scratch)
             if not current:
                 raise Stop("UNKNOWN", "NO_TREE", "cannot establish evidence freshness")
         else:
             current = None
-        reader = Reader(a.task, task_dir, check, a.run, current)
+        reader = Reader(a.task, task_dir, check, a.run, current, scratch)
         if not reader.now:
             raise Stop("UNKNOWN", "NO_TREE", "git cannot hash the working tree here: no result can be proven fresh")
         opt = {"package": "packageGate", "security": "securityGate", "ui": "uiGate"}

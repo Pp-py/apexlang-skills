@@ -89,8 +89,8 @@ is validated against the core's schemas with `jsonschema`, which this skill **re
 `framework/schemas/`, `delivery.py` stops `BLOCKED` (`NO_JSONSCHEMA`, `NO_SCHEMAS`) and writes no
 manifest — there is no weaker check. The result must also be **fresh**: made for this task, on the
 working tree as it is now (`GATES.md` §Freshness). Invalid → `UNKNOWN`. Missing or stale → `NOT_RUN`: a change to
-any tracked or untracked file — `apex-sync.json` included — makes the earlier results stale, and
-they are run again. Package, Security and UI are required only when the app opts in (until 1.0.0).
+any file but Markdown (notes: write them any time) — `apex-sync.json` included — makes the earlier
+results stale, and they are run again. Package, Security and UI are required only when the app opts in (until 1.0.0).
 The Runtime gate reads two results, `runtime-<key>.json` and `sync-<key>-record-sync.json`, and is `NOT_RUN`
 when `record-sync` is missing, is not `operation: record-sync`, or when the walkthrough's verdict (`context.timestamp`)
 is earlier than the `record-sync`'s (the same second is in order; a timestamp that cannot be read as a UTC time is
