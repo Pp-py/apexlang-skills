@@ -58,6 +58,21 @@ if has "| T-2 | rule |" && has "architecture → validation → runtime → sync
 run "--format csv prints the csv" 1 --evidence-dir $E --format csv
 if has "T-2,rule,"; then ok "  ...csv rows"; else bad "  csv"; fi
 
+task $E/T-5 rule PASS validation:PASS:2026-12-09T13:00:00Z sync:PASS:2026-12-09T13:01:00Z runtime:PASS:2026-12-09T13:02:00Z \
+  architecture:PASS:2026-12-09T13:03:00Z
+"$PY" "$LEDGER" --evidence-dir $E > "$WORK/out.txt" 2> "$WORK/err.txt"
+if grep -q "| T-5 | rule | .* | validation → sync → runtime → architecture | sí |" "$WORK/out.txt"; then
+  ok "architecture recorded last (its result follows the build) is still in order"; else bad "architecture last read as out of order"; cat "$WORK/out.txt"; fi
+rm -rf $E/T-5
+# run from another directory: the cited paths are the evidence repo's, not the caller's
+git init -q "$WORK" 2>/dev/null
+(cd / && "$PY" "$LEDGER" --evidence-dir "$WORK/$E") > "$WORK/out.txt" 2> "$WORK/err.txt"
+if grep -q "| T-2 | rule | .* | architecture → validation → runtime → sync | no |" "$WORK/out.txt"; then
+  ok "from another directory: the sequence is still read from the evidence repo"; else bad "other cwd: sequence lost"; cat "$WORK/out.txt"; fi
+mkdir -p $E/T-6; "$PY" -c "import json; json.dump({'status': 'PASS', 'gates': [{'gate': 'sync', 'required': True, 'status': 'PASS', 'results': [{'path': 'gone.json'}]}]}, open('$E/T-6/manifest.json', 'w'))"
+"$PY" "$LEDGER" --evidence-dir $E > "$WORK/out.txt" 2> "$WORK/err.txt"
+if grep -q "| T-6 | full | sync PASS | PASS |  | sin datos |" "$WORK/out.txt"; then ok "no cited file found → 'sin datos', never 'sí'"; else bad "no data read as in order"; cat "$WORK/out.txt"; fi
+rm -rf $E/T-6
 task $E/T-3 - PASS validation:PASS:2026-12-09T12:00:00Z
 run "a manifest written before routing → type full, still read" 1 --evidence-dir $E
 if has "| T-3 | full |"; then ok "  ...no route reads as full"; else bad "  old manifest"; fi

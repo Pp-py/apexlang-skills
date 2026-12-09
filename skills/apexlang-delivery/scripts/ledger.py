@@ -7,7 +7,8 @@ Columns: tarea · tipo de cambio (the effective route; the declared one in brack
 raised) · controles (each gate and its status; `excluido (<why>)` for one not required) · estado (the
 manifest's) · secuencia (the required gates in the order they completed: each gate's latest cited
 result, by its context.timestamp, or the file's time for Validation's capture) · en orden (whether
-that order is the route's, framework/lib/route.py SEQUENCE). A manifest written before routing reads
+that order is the route's, framework/lib/route.py SEQUENCE — all but Architecture's, whose result
+records a decision made before the build and may be written any time after it). A manifest written before routing reads
 as `full`. Reads files only: it runs no gate and changes no result. Writes <evidence-dir>/ledger.csv.
 
 Exit: 0 every row PASS and in order · 1 one is not · 2 a manifest is unreadable, or there is none.
@@ -18,12 +19,12 @@ import glob
 import io
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "framework", "lib"))
 from route import SEQUENCE  # noqa: E402
-from result import ROOT  # noqa: E402
 
 COLUMNS = ["tarea", "tipo de cambio", "controles", "estado", "secuencia", "en orden"]
 
@@ -40,7 +41,13 @@ def when(path):
         return datetime.fromtimestamp(os.path.getmtime(path), timezone.utc)
 
 
-def row(task, m):
+def repo_of(evidence_dir):
+    """The repo the evidence dir belongs to: cited paths are relative to its root."""
+    p = subprocess.run(["git", "-C", evidence_dir, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    return p.stdout.strip() if p.returncode == 0 and p.stdout.strip() else os.path.dirname(os.path.abspath(evidence_dir))
+
+
+def row(task, m, root):
     route = m.get("route") or {}
     effective = route.get("effective") or "full"
     declared = route.get("declared")
@@ -51,13 +58,17 @@ def row(task, m):
             controls.append(f"{g['gate']} excluido ({g.get('excludedBy') or 'no requerido'})")
             continue
         controls.append(f"{g['gate']} {g['status']}")
-        times = [t for t in (when(os.path.join(ROOT, c["path"])) for c in g.get("results", []) + g.get("evidence", []) if c.get("path")) if t]
+        times = [t for t in (when(os.path.join(root, c["path"])) for c in g.get("results", []) + g.get("evidence", []) if c.get("path")) if t]
         if times:
             done.append((max(times), g["gate"]))
     order = [gate for _, gate in sorted(done)]
     steps = SEQUENCE[effective]
-    in_order = order == sorted(order, key=lambda x: steps.index(x) if x in steps else len(steps))
-    return [task, kind, "; ".join(controls), m.get("status", "UNKNOWN"), " → ".join(order), "sí" if in_order else "no"]
+    # Architecture's result records a decision made before the build and is written any time after it:
+    # it is shown in the sequence, not held to its place.
+    held = [x for x in order if x != "architecture"]
+    in_order = held == sorted(held, key=lambda x: steps.index(x) if x in steps else len(steps))
+    verdict = "sin datos" if not order else "sí" if in_order else "no"     # nothing read is never "in order"
+    return [task, kind, "; ".join(controls), m.get("status", "UNKNOWN"), " → ".join(order), verdict]
 
 
 def main(argv):
@@ -69,7 +80,7 @@ def main(argv):
     if not paths:
         print(f"ledger: no manifest under {a.evidence_dir}", file=sys.stderr)
         return 2
-    rows = []
+    rows, root = [], repo_of(a.evidence_dir)
     for p in paths:
         try:
             with open(p, encoding="utf-8") as fh:
@@ -77,7 +88,7 @@ def main(argv):
         except (OSError, ValueError):
             print(f"ledger: {p} is not a readable manifest", file=sys.stderr)
             return 2
-        rows.append(row(os.path.basename(os.path.dirname(p)), m))
+        rows.append(row(os.path.basename(os.path.dirname(p)), m, root))
     buf = io.StringIO()
     csv.writer(buf, lineterminator="\n").writerows([COLUMNS] + rows)
     with open(os.path.join(a.evidence_dir, "ledger.csv"), "w", encoding="utf-8", newline="") as fh:

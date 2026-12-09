@@ -66,22 +66,23 @@ def _index(text):
 
 
 def component_changes(old_text, new_text):
-    """[(kind, name, {changed prop keys})]; "*" for a component added or removed, "<text>" for a
-    change the props do not show (code in a fence). Raises ParseError."""
+    """[(kind, name, {changed prop keys}, {its props old and new})]; "*" for a component added or
+    removed, "<text>" for a change the props do not show (code in a fence). Raises ParseError."""
     old = _index(old_text) if old_text is not None else {}
     new = _index(new_text) if new_text is not None else {}
     out = []
     for k in sorted(set(old) | set(new)):
         kind, name = k[-1]
+        both = {**old.get(k, ({}, ""))[0], **{f"new:{x}": v for x, v in new.get(k, ({}, ""))[0].items()}}
         if k not in old or k not in new:
-            out.append((kind, name, {"*"}))
+            out.append((kind, name, {"*"}, both))
             continue
         (po, to), (pn, tn) = old[k], new[k]
         keys = {x for x in set(po) | set(pn) if po.get(x) != pn.get(x)}
         if not keys and to != tn:
             keys = {"<text>"}
         if keys:
-            out.append((kind, name, keys))
+            out.append((kind, name, keys, both))
     return out
 
 
@@ -94,9 +95,11 @@ def _apx_type(path, old, new):
     except ParseError as e:
         return "full", f"{path}: does not parse ({e}) → full"
     found = []
-    for kind, name, keys in changes:
-        comments = " ".join(k for k in keys if k.startswith("comments."))
-        if kind in ACCESS_KINDS or any(ACCESS_KEY.search(k) for k in keys) or (comments and "action-authz" in new):
+    for kind, name, keys, values in changes:
+        comments = [k for k in keys if k.startswith("comments.")]
+        # a review mark on this component, before or after: action-authz is Security's, native-crud Architecture's
+        authz = any("action-authz" in str(values.get(p, "")) for k in comments for p in (k, f"new:{k}"))
+        if kind in ACCESS_KINDS or any(ACCESS_KEY.search(k) for k in keys) or authz:
             t = "access"
         elif kind in RULE_KINDS or "<text>" in keys or "*" in keys or comments or any(RULE_KEY.search(k) for k in keys):
             t = "rule"

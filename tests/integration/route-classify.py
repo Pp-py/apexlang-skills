@@ -28,6 +28,12 @@ PAGE = """page 21 (
             label: Monto
         }
     )
+    button borrar (
+        name: Borrar
+        comments {
+            comments: action-authz review: any user may delete
+        }
+    )
     process save (
         name: Save
         type: formAutoRowProcessing
@@ -99,6 +105,8 @@ CASES = [
     ("label_plus_notes", [edit(P21, "label: Monto", "label: Importe"), write("NOTAS.md", "# n\n")], "ui"),
     ("format_mask", [edit(P21, "        type: numberField\n", "        type: numberField\n        formatMask: 999G999\n")], "rule"),
     ("new_validation", [edit(P21, "    process save (", "    validation monto (\n        name: Monto\n        type: itemNotNull\n    )\n    process save (")], "rule"),
+    ("native_crud_comment", [edit(P21, "comments: native-crud: one table", "comments: native-crud: one table, reviewed again")], "rule"),
+    ("action_authz_mark", [edit(P21, "comments: native-crud: one table", "comments: action-authz review: no roles in the requirement")], "access"),
     ("escape_off", [edit(P10, "escapeSpecialCharacters: true", "escapeSpecialCharacters: false")], "access"),
     ("authz_scheme", [edit("src/hr/shared-components/authorizations.apx", "plSqlFunctionBody", "exists")], "access"),
     ("renamed_page", [move(P21, "src/hr/pages/p00022.apx")], "rule"),
