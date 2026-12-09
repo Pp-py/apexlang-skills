@@ -75,8 +75,8 @@ HINT = {
     "architecture": "decide (apexlang-architecture), build, then evidence.py write --kind architecture --task {task}",
     "validation": "evidence.py capture --gate validation --app {alias} --task {task} validate -- <validate-apex-app.sh> <source dir>",
     "package": "pkg-check.py --app {alias}{env} --task {task} <the .apx files or directories the change touches>",
-    "sync": "apex-sync-check.sh check-import --app {alias}{env} --task {task}",
-    "runtime": "import (only on the Sync PASS), then apex-sync-check.sh record-sync --app {alias}{env} --task {task}, then the apex-sentinel walkthrough "
+    "sync": "apex-sync-check.sh deploy --app {alias}{env} --task {task} (check-import, then on its PASS import + record-sync)",
+    "runtime": "after the deploy — or import (only on the Sync PASS), then apex-sync-check.sh record-sync --app {alias}{env} --task {task} — the apex-sentinel walkthrough "
                "(after the record-sync) and evidence.py write --kind runtime --app {alias}{env} --task {task}",
     "security": "sec-scan.py, plsql-scan.py, secrets-scan.py --app {alias} --task {task}; sec-probe.py --app {alias}{env} --task {task}",
     "ui": "ux-scan.py --app {alias} --task {task}; ux-check.py --app {alias}{env} --task {task} on each page the change touched; "

@@ -34,7 +34,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "framework", "lib"))
-from apx import RE_FENCE, ParseError, collect, is_destructive, parse, prop, walk  # noqa: E402
+from apx import RE_FENCE, ParseError, collect, is_destructive, parse, prop, review_reason, walk  # noqa: E402
 from result import ROOT, Stop, claim, context, rel, target, write  # noqa: E402
 
 CRITERIA = ["SEC-PAGE-AUTHZ", "SEC-PUBLIC-DECLARED", "SEC-PAGE-CHECKSUM", "SEC-APP-SSP",
@@ -90,7 +90,7 @@ def is_login(page):
             or bool(LOGIN.search(prop(page, "name")[0] + " " + prop(page, "title")[0])))
 
 
-def scan_page(page, lines, public_pages, add, seen_pages, mmd):
+def scan_page(page, lines, public_pages, add, advise, seen_pages, mmd):
     no = int(page.name) if page.name.isdigit() else None
     if no == 0:
         return                                   # the global page: Oracle's minimal skeleton
@@ -126,7 +126,15 @@ def scan_page(page, lines, public_pages, add, seen_pages, mmd):
                     "sessionStateProtection unrestricted with no dynamic-action comment" if ssp
                     else "no security.sessionStateProtection")
         if is_destructive(c) and not strict and not prop(c, "security.authorizationScheme")[0].startswith("@"):
-            add("SEC-ACTION-AUTHZ", c.line, f"{c.kind} {c.name}", "destructive, with no role scheme (@<static-id>) on it or its page")
+            # A requirement that defines no roles leaves who may destroy a record to the user or
+            # the business area: their answer, recorded on the component or its page, is an
+            # advisory a reviewer reads, not a FAIL nobody can clear without inventing a role.
+            why = review_reason(c, "action-authz review") or review_reason(page, "action-authz review")
+            if why:
+                advise("SEC-ACTION-AUTHZ", c.line, f"{c.kind} {c.name}", f"no role scheme, reviewed: {why}")
+            else:
+                add("SEC-ACTION-AUTHZ", c.line, f"{c.kind} {c.name}", "destructive, with no role scheme (@<static-id>) on it or its page "
+                    "— add one, or record the decision as `comments { comments: action-authz review: <reason> }`")
 
 
 def scan_app(app, add, advise):
@@ -197,7 +205,7 @@ def scan(paths, public_pages):
         try:
             for top in parse(lines).children:
                 if top.kind == "page":
-                    scan_page(top, lines, public_pages, add, seen_pages, mmd_version(f))
+                    scan_page(top, lines, public_pages, add, advise, seen_pages, mmd_version(f))
                 elif top.kind == "app":
                     apps += 1
                     scan_app(top, add, advise)

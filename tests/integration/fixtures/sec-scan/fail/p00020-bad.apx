@@ -49,4 +49,10 @@ page 20 (
     process purge-notes (
         type: invokeApi
     )
+    button delete-reviewed (
+        label: Delete
+        comments {
+            comments: action-authz review: every signed-in user may delete; the requirement defines no roles
+        }
+    )
 )

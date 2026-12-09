@@ -103,14 +103,17 @@ def prop(comp, key):
     return comp.props.get(key, ("", comp.line))
 
 
-NATIVE_CRUD = re.compile(r"^native-crud:\s*\S")
+def review_reason(comp, tag):
+    """A reviewed decision recorded on a component: its comment, which APEXlang keeps in the
+    `comments { comments: ... }` group (a direct `comments:` property does not compile), when it
+    starts with `<tag>: <reason>`. Empty when there is none."""
+    value, _ = prop(comp, "comments.comments")
+    return value if re.match(rf"^{re.escape(tag)}:\s*\S", value) else ""
 
 
 def native_crud_reason(comp):
-    """The reviewed native-CRUD rationale of a process: APEXlang keeps a component's comment in
-    the `comments { comments: ... }` group; a direct `comments:` property does not compile."""
-    value, _ = prop(comp, "comments.comments")
-    return value if NATIVE_CRUD.match(value) else ""
+    """The reviewed native-CRUD rationale of an Automatic Row Processing process."""
+    return review_reason(comp, "native-crud")
 
 
 DESTRUCTIVE = re.compile(r"(?i)(?:^|[\s_-])(delete|remove|reject|discard|purge|revoke|deactivate)(?:$|[\s_-])")

@@ -5,8 +5,8 @@
 | Architecture | the agent (judgment), `arch-scan.py` (four red flags) | `evidence.py write --kind architecture` | `architecture.json` |
 | Validation | Oracle's script, captured | `evidence.py capture --gate validation … validate -- <script> <dir>` | `raw/validation-<alias>/validate` and `.exit.json` |
 | Package | script, read-only SQL | `pkg-check.py` | `package-<key>.json` |
-| Sync | script | `apex-sync-check.sh check-import` | `sync-<key>-check-import.json` |
-| Import | the agent, by the lane above; `record-sync` after | `apex import` / the deploy script; `apex-sync-check.sh record-sync` | `sync-<key>-record-sync.json` (read by Runtime, not by Sync) |
+| Sync | script | `apex-sync-check.sh deploy` (check-import, then on its PASS import + record-sync), or `check-import` alone | `sync-<key>-check-import.json` |
+| Import | `deploy` above; otherwise the agent, by the lane above, with `record-sync` after | `apex import -id <appId>` / the deploy script; `apex-sync-check.sh record-sync` | `sync-<key>-record-sync.json` (read by Runtime, not by Sync) |
 | Runtime | the agent in the browser (`pw.sh`), after `record-sync` | `evidence.py capture`, then `write --kind runtime` | `runtime-<key>.json`, `raw/runtime-<key>/` |
 | Security | scripts | `sec-scan.py`, `plsql-scan.py`, `secrets-scan.py`, `sec-probe.py` | `security-<alias>-{static,plsql,secrets}.json`, `security-<key>-runtime.json` |
 | UI | scripts; the pages by `--page` | `ux-scan.py`, `ux-check.py` per page | `ui-<alias>-static.json`, `ui-<key>-runtime-<page>.json` |

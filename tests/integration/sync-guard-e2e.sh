@@ -17,8 +17,38 @@ mkdir -p "$WORK/bin" "$WORK/proj/src/demo"
 # --- stub SQLcl: 'apex export -dir X' copies the fixture; selects return a fixed stamp
 cat > "$WORK/bin/sql" <<'EOF'
 #!/usr/bin/env bash
+# One SQLcl session may carry several statements (the guard batches them to save JVM
+# starts), so each is answered in turn. Every start is counted in $FAKE_SQL_STARTS.
 stmts=$(cat)
-if grep -q 'apex export' <<<"$stmts"; then
+[[ -n "${FAKE_SQL_STARTS:-}" ]] && echo x >> "$FAKE_SQL_STARTS"
+count=1
+if grep -q 'apex-sync-appcount' <<<"$stmts"; then
+  # a SQLcl that errors is "cannot tell", never "no app here"
+  if [[ -n "${FAKE_APPCOUNT_FAIL:-}" ]]; then
+    echo "ORA-12541: TNS:no listener" >&2
+    grep -q 'whenever sqlerror continue' <<<"$stmts" || exit 1
+  else
+    # Unset means "1 row" — the app exists, which every other case here assumes.
+    # Empty means the answer came back unreadable: "cannot tell", never "no app".
+    count=${FAKE_REMOTE_APP_COUNT-1}
+    echo "apex-sync-appcount $count"
+  fi
+fi
+if grep -q 'apex import' <<<"$stmts"; then
+  # what SQLcl 26.2 prints; it exits 0 after a failed import too
+  id=$(sed -n 's/.*apex import -id \([0-9]*\).*/\1/p' <<<"$stmts" | head -1)
+  echo "Importing application ID: ${FAKE_IMPORT_ID:-$id} into workspace: DEMO"
+  grep 'apex import' <<<"$stmts" >> "${FAKE_IMPORT_LOG:-/dev/null}"
+  if [[ -n "${FAKE_IMPORT_FAIL:-}" ]]; then
+    echo "APEXlang Compile Errors:"; echo "Error: Invalid token"
+  else
+    # the fake Builder becomes what was imported
+    src=$(sed -n 's/.*apex import -id [0-9]* -input \([^ ]*\).*/\1/p' <<<"$stmts" | head -1)
+    rm -rf "${FAKE_REMOTE:?}/demo" && mkdir -p "$FAKE_REMOTE/demo" && cp -r "$src/." "$FAKE_REMOTE/demo/"
+    echo "Import successful."
+  fi
+fi
+if grep -q 'apex export' <<<"$stmts" && [[ "$count" != 0 ]]; then
   [[ -n "${FAKE_EXPORT_FAIL:-}" ]] && { echo "SQL Error: simulated export failure" >&2; exit 1; }
   # what a reader of the result file sees while the run is still going
   [[ -n "${FAKE_PEEK_FROM:-}" ]] && cp "$FAKE_PEEK_FROM" "$FAKE_PEEK_TO"
@@ -43,16 +73,12 @@ if grep -q 'apex export' <<<"$stmts"; then
   # what a real SQLcl prints for the `version` and apex_release lines after the export
   echo "Oracle SQLDeveloper Command-Line (SQLcl) version: 26.2.0.0 build: 26.2.0.181.2110"
   echo "apex-sync-apex-version 24.2.0"
-elif grep -q 'greatest' <<<"$stmts"; then
-  echo "2026-07-17T10:00:00"
-elif grep -q 'apex-sync-appcount' <<<"$stmts"; then
-  # a SQLcl that errors is "cannot tell", never "no app here"
-  [[ -n "${FAKE_APPCOUNT_FAIL:-}" ]] && { echo "ORA-12541: TNS:no listener" >&2; exit 1; }
-  # Unset means "1 row" — the app exists, which every other case here assumes.
-  # Empty means the answer came back unreadable, which the guard must treat as
-  # "cannot tell", never as "no app".
-  printf '%s\n' "${FAKE_REMOTE_APP_COUNT-1}"
-elif grep -q 'apex-sync-doctor' <<<"$stmts"; then
+fi
+if grep -q 'greatest' <<<"$stmts"; then
+  if grep -q 'apex-sync-stamp' <<<"$stmts"; then echo "apex-sync-stamp 2026-07-17T10:00:00"
+  else echo "2026-07-17T10:00:00"; fi
+fi
+if grep -q 'apex-sync-doctor' <<<"$stmts"; then
   echo "apex-sync-doctor ${FAKE_APP_COUNT:-1}"
 elif grep -q 'apex-release' <<<"$stmts"; then
   echo "apex-release ${FAKE_APEX_RELEASE:-26.2.0}"
@@ -291,7 +317,7 @@ file_import_case() (
   local output
   output=$("$CHK" check-import) || exit 1
   if [[ "$version/$mode" == 26.2/page ]]; then
-    [[ "$output" == *'apex import -input src/demo -files src/demo/pages/p00030-one.apx'* ]]
+    [[ "$output" == *'apex import -id 100 -input src/demo -files src/demo/pages/p00030-one.apx'* ]]
   else
     [[ "$output" != *' -files src/demo/'* ]]
   fi
@@ -1049,8 +1075,57 @@ expect_out "env: an unknown key inside an environment is named"    "environments
 expect     "env: two environments on one Builder -> BLOCKED"       2 with_config '{ "appId": 100, "appAlias": "demo", "apexlangDir": "src", "environments": { "a": { "sqlclConnection": "x" }, "b": { "sqlclConnection": "x" } } }' "$CHK" apps
 expect     "env: environments at the top of apps[] -> BLOCKED"     2 with_config '{ "apexlangDir": "src", "sqlclConnection": "fake", "environments": {}, "apps": [ { "appId": 100, "appAlias": "demo" } ] }' "$CHK" apps
 expect     "env: one environment is enough"                        0 with_config '{ "appId": 100, "appAlias": "demo", "apexlangDir": "src", "environments": { "only": { "sqlclConnection": "fake" } } }' "$CHK" apps
+expect_out "env: deploy into a protected environment -> BLOCKED"  'ENV_PROTECTED|is protected' "$CHK" deploy --env prod
 printf '%s\n' "$SINGLE_CFG" > "$CFG_FILE"
 expect     "env: --env on an app without environments -> BLOCKED"  2 "$CHK" check-import --env dev
+
+# --- deploy: check-import, then on its PASS import + record-sync in one SQLcl session
+STARTS="$WORK/sql-starts"; IMPLOG="$WORK/import-log"; BUILDER="$WORK/remote"   # = FAKE_REMOTE
+deploy_reset() {  # Builder = LOCAL, a fresh syncpoint, no leftovers
+  rm -rf "$BUILDER/demo" && mkdir -p "$BUILDER" && cp -r src/demo "$BUILDER/"
+  "$CHK" check-import >/dev/null && "$CHK" record-sync >/dev/null
+  rm -f "$STARTS" "$IMPLOG"
+}
+starts() { wc -l < "$STARTS" | tr -d ' '; }
+deploy_reset
+# shellcheck disable=SC2016   # $0/$1 belong to the inner bash
+expect_out "deploy: check-import alone starts SQLcl once"        '^1$' bash -c 'FAKE_SQL_STARTS="$0" "$1" check-import >/dev/null; wc -l < "$0" | tr -d " "' "$STARTS" "$CHK"
+rm -f "$STARTS"
+# shellcheck disable=SC2016   # $0/$1 belong to the inner bash
+expect_out "deploy: record-sync alone starts SQLcl once"         '^1$' bash -c 'FAKE_SQL_STARTS="$0" "$1" record-sync >/dev/null; wc -l < "$0" | tr -d " "' "$STARTS" "$CHK"
+deploy_reset
+echo "-- deploy change" >> src/demo/application.apx
+expect     "deploy: LOCAL changed, Builder untouched -> PASS"    0 env FAKE_SQL_STARTS="$STARTS" FAKE_IMPORT_LOG="$IMPLOG" "$CHK" deploy
+expect_out "deploy: the whole cycle starts SQLcl twice"          '^2$' starts
+expect_out "deploy: it imported into the configured app"         'apex import -id 100 -input ' cat "$IMPLOG"
+expect_out "deploy: the Builder now holds the change"            'deploy change' cat "$BUILDER/demo/application.apx"
+expect_out "deploy: the check's own result is a PASS"            '^check-import PASS$' rget "$RES_I" operation status
+expect_out "deploy: the syncpoint rests on that fresh check"     '^record-sync PASS SYNCPOINT_RECORDED fresh-check$' rget "$RES_R" operation status reasons.0.code basis
+expect_out "deploy: the import is in the record-sync evidence"   'command 0 apex import -id 100 -input src/demo' rget "$RES_R" evidence.0.kind evidence.0.exitCode evidence.0.command
+expect     "deploy: and the next check-import PASSes"            0 "$CHK" check-import
+deploy_reset
+before=$(git rev-parse refs/apex-sync/demo)
+echo "-- builder-only edit" >> "$BUILDER/demo/application.apx"
+echo "-- local edit" >> src/demo/application.apx
+expect     "deploy: Builder diverged -> CONFLICT, exit 1"        1 env FAKE_IMPORT_LOG="$IMPLOG" "$CHK" deploy
+expect     "deploy: and nothing was imported"                    1 test -s "$IMPLOG"
+expect_out "deploy: nor any syncpoint recorded"                  "^$before$" git rev-parse refs/apex-sync/demo
+deploy_reset
+before=$(git rev-parse refs/apex-sync/demo)
+echo "-- broken edit" >> src/demo/application.apx
+expect     "deploy: a failed import -> UNKNOWN, exit 3"           3 env FAKE_IMPORT_FAIL=1 "$CHK" deploy
+expect_out "deploy: the result names IMPORT_FAILED"              '^record-sync UNKNOWN IMPORT_FAILED$' rget "$RES_R" operation status reasons.0.code
+expect_out "deploy: and the syncpoint did not move"              "^$before$" git rev-parse refs/apex-sync/demo
+deploy_reset
+echo "-- another edit" >> src/demo/application.apx
+expect     "deploy: SQLcl imported into another app -> exit 3"   3 env FAKE_IMPORT_ID=999 "$CHK" deploy
+deploy_reset
+expect     "deploy: --files is only for deploy"                  2 "$CHK" check-import --files
+expect     "deploy: --force is not for deploy"                   2 "$CHK" deploy --force
+expect     "hook: the guard's own deploy runs"                   0 hook_cmd "$CHK deploy"
+rm -f "$MK/check-ok.import"
+expect_out "hook: a bare import still needs a fresh check"       'check-import' hook_cmd 'sql -name fake <<< \"apex import -id 100 -input src/demo\"'
+expect     "hook: and blocks it"                                 2 hook_cmd 'sql -name fake <<< \"apex import -id 100 -input src/demo\"'
 
 echo
 echo "$pass passed, $fail failed"

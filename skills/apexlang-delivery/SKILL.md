@@ -59,8 +59,9 @@ producer, then `delivery.py --task <id> --run <id>`: a result written without th
    files or directories>` looks up, read-only, the packages and procedures the change names. A change
    that touches no page, or a first import (the app is not in the database yet), is
    `--skip package:<reason>`. A FAIL or an UNKNOWN stops the lane before Sync.
-4. **Sync** — `apex-sync-check.sh check-import --app X [--env E] --task <id>`.
-5. **Import** — the import lane, each step only on the previous one's exit 0, never chained
+4. **Sync** — `apex-sync-check.sh deploy --app X [--env E] --task <id> [--files]`: its
+   check-import is this gate; on its PASS it runs step 5 itself. (`check-import` alone also works.)
+5. **Import** — done by `deploy`; otherwise the import lane, each step only on the previous one's exit 0, never chained
    with `;`: Validation PASS → `check-import` PASS (it lapses in 5 minutes, and speaks only for
    the LOCAL it compared) → `apex import` (or Oracle's deploy script) → `record-sync`. Nothing
    imports into an environment the user did not name, or into a `protected` one: those are the
