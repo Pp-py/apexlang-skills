@@ -15,6 +15,7 @@ APP = """app 100 (
 """
 PAGE = """page 21 (
     name: Gasto
+    alias: GASTO
     security {
         authorizationScheme: @usuario
     }
@@ -30,6 +31,9 @@ PAGE = """page 21 (
     )
     button borrar (
         name: Borrar
+        behavior {
+            executeValidations: true
+        }
         comments {
             comments: action-authz review: any user may delete
         }
@@ -50,6 +54,9 @@ REPORT = """page 10 (
         type: classicReport
         column CODIGO (
             type: plainText
+            columnFormatting {
+                htmlExpression: <b>#CODIGO#</b>
+            }
             security {
                 escapeSpecialCharacters: true
             }
@@ -62,7 +69,22 @@ AUTHZ = """authorization usuario (
     type: plSqlFunctionBody
 )
 """
-BASE = {"apex-sync.json": '{"appAlias": "hr", "apexlangDir": "src"}\n',
+BRANCHES = """page 30 (
+    name: Flujo
+    branch (
+        target: 10
+    )
+    branch (
+        target: 20
+    )
+)
+"""
+SUPPORT = """supportingObject gastos (
+    includeInAppExport: true
+)
+"""
+BASE = {"src/hr/pages/p00030.apx": BRANCHES, "src/hr/supporting-objects/supporting-objects.apx": SUPPORT,
+        "apex-sync.json": '{"appAlias": "hr", "apexlangDir": "src"}\n',
         "src/hr/application.apx": APP,
         "src/hr/pages/p00021.apx": PAGE,
         "src/hr/pages/p00010.apx": REPORT,
@@ -112,6 +134,13 @@ CASES = [
     ("renamed_page", [move(P21, "src/hr/pages/p00022.apx")], "rule"),
     ("deleted_page", [remove(P10)], "rule"),
     ("package_sql", [write("db/x.pkb", "create or replace package body x is end;\n")], "rule"),
+    ("first_of_two_branches", [edit("src/hr/pages/p00030.apx", "target: 10", "target: 11")], "rule"),
+    ("execute_validations_off", [edit(P21, "executeValidations: true", "executeValidations: false")], "rule"),
+    ("page_alias", [edit(P21, "alias: GASTO", "alias: GTO")], "rule"),
+    ("html_expression", [edit(P10, "<b>#CODIGO#</b>", "#CODIGO#")], "access"),
+    ("supporting_objects_apx", [edit("src/hr/supporting-objects/supporting-objects.apx", "true", "false")], "rule"),
+    ("not_utf8", [lambda repo: (repo / P21).write_bytes(PAGE.replace("Gasto", "Gast\xf3n").encode("latin-1"))], "full"),
+    ("empty_diff", [], "full"),
     ("sync_config", [write("apex-sync.json", '{"appAlias": "hr", "apexlangDir": "src", "uiGate": true}\n')], "full"),
     ("unparseable", [edit(P21, "    region gasto (", "    region gasto ((( broken")], "full"),
 ]
@@ -152,12 +181,23 @@ def main():
                 base = "HEAD"
             got, reasons = classify(base, changed(repo), "src", "hr", str(repo))   # cwd is not the repo
             files = changed(repo)
-            named = all(any(f in r for f in files) for r in reasons) and bool(reasons)
+            named = bool(reasons) and (all(any(f in r for f in files) for r in reasons) if files else True)
             if got == want and named:
                 print(f"ok   {name}: {got}")
             else:
                 failed += 1
                 print(f"FAIL {name}: got {got}, expected {want}; reasons {reasons}")
+    with tempfile.TemporaryDirectory() as d:
+        repo = make(d, {"README.md": "x\n"})
+        write(".apex/src/hr/application.apx", APP)(repo)
+        write(".apex/src/hr/pages/p00021.apx", PAGE)(repo)
+        got, reasons = classify("HEAD", changed(repo), ".apex/src", "hr", str(repo))
+        if got == "full":
+            print("ok   new_app_under_dot_dir: full")
+        else:
+            failed += 1
+            print(f"FAIL new_app_under_dot_dir: got {got}; {reasons}")
+    runs.append(None)
     print(f"route: {len(runs) - failed} passed, {failed} failed")
     return 1 if failed else 0
 

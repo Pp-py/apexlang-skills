@@ -883,8 +883,11 @@ git add -A && git -c user.name=t -c user.email=t@example.org commit -qm base
 sed -i 's/label: Monto/label: Importe/' src/hr/pages/p00021.apx      # a label: presentation only
 good hr 100
 rm -f "$T/architecture.json" "$T/security-hr-plsql.json" "$T/security-hr-runtime.json"
-run "route ui (detected): no architecture, plsql or security runtime result → PASS" 0 --task T-1 --base HEAD
-if q "d['route'] == {'declared': None, 'detected': 'ui', 'effective': 'ui', 'reasons': d['route']['reasons']} and g['architecture']['excludedBy'] == 'route' and not g['architecture']['required'] and g['security']['required'] and len(g['security']['results']) == 2" \
+run "--base without --route: the type is reported, every gate still required" 4 --task T-1 --base HEAD
+if q "d['route']['detected'] == 'ui' and d['route']['effective'] == 'full' and g['architecture']['required']"; then
+  ok "  ...routing never lowers requirements unless --route asks for it"; else bad "--base alone lowered the gates"; fi
+run "--route ui on a ui diff: no architecture, plsql or security runtime result → PASS" 0 --task T-1 --base HEAD --route ui
+if q "d['route'] == {'declared': 'ui', 'detected': 'ui', 'effective': 'ui', 'reasons': d['route']['reasons']} and g['architecture']['excludedBy'] == 'route' and not g['architecture']['required'] and g['security']['required'] and len(g['security']['results']) == 2" \
   && says "architecture (route)"; then ok "  ...architecture out by route, security reads only static and secrets"; else bad "route ui"; fi
 run "no --base: the route is full, as before" 4 --task T-1
 if q "d['route']['effective'] == 'full' and g['architecture']['required'] and g['architecture']['status'] == 'NOT_RUN'"; then ok "  ...every gate required without a diff"; else bad "no --base: not full"; fi

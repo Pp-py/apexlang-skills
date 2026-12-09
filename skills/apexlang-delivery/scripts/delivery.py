@@ -497,7 +497,9 @@ def main(argv):
             detected, reasons = classify(a.base, changes, (settings or {}).get("apexlangDir") or "src", alias, ROOT)
         else:
             detected, reasons = "full", ["no --base: there is no diff to read the change type from"]
-        effective = most(a.route, detected) if a.route else detected
+        # Routing lowers what is required only when the caller asks for it: --base alone (native CRUD,
+        # --plan) reads the type and reports it, every gate still required as before routing.
+        effective = most(a.route, detected) if a.route else "full"
         manifest["route"] = {"declared": a.route, "detected": detected, "effective": effective, "reasons": [scrub(r)[:300] for r in reasons]}
         if a.route and effective != a.route:
             print(f"delivery: route: declared {a.route}, the diff needs {detected} — {scrub(reasons[0]) if reasons else ''}", file=sys.stderr)

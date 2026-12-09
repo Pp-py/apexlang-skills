@@ -38,7 +38,8 @@ To deliver, classify the change by what it touches, and follow that route's file
 
 Pass the type as `--route` with `--base <commit before the task>`: `delivery.py` reads the type from the diff,
 raises yours to it when the diff needs more (never lowers it), and leaves out the gates the type does not need
-(`excludedBy: "route"`). A change that mixes types is best split, one task per type: `--plan` lists the groups (`split`).
+(`excludedBy: "route"`) — opted-in ones too: `packageGate` for `ui`, `sec-probe` for `ui` and `rule`.
+Without `--route` (or without `--base`) every gate stays required: `--base` alone only reports the type. A change that mixes types is best split, one task per type: `--plan` lists the groups (`split`).
 `scripts/ledger.py` reads every task's manifest into one row each — change type, controls, status, the sequence
 the gates completed in and whether it is the route's — and writes `<evidenceDir>/ledger.csv`.
 
