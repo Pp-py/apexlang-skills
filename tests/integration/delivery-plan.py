@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert plan["deliveryBlockers"] and len(plan["parallelLocalWork"]) == 4
         for action in plan["parallelLocalWork"]:
             local = run(*action["command"], check=False)
-            assert local.returncode in (0, 1), local.stderr
+            assert local.returncode in (0, 1), (action["command"][1:], local.returncode, local.stdout[-600:], local.stderr[-300:])
             status = json.loads(local.stdout)["status"]
             assert status in ("PASS", "FAIL"), (action["command"][1:3], status, local.stdout[-600:], local.stderr[-300:])
 print("Verified routing with and without Builder configuration")
