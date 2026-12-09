@@ -78,7 +78,7 @@ def main(argv):
     a = ap.parse_args(argv)
     paths = sorted(glob.glob(os.path.join(a.evidence_dir, "*", "manifest.json")))
     if not paths:
-        print(f"ledger: no manifest under {a.evidence_dir}", file=sys.stderr)
+        print(f"ledger: no manifest under {a.evidence_dir.replace(os.sep, '/')}", file=sys.stderr)
         return 2
     rows, root = [], repo_of(a.evidence_dir)
     for p in paths:
@@ -86,7 +86,7 @@ def main(argv):
             with open(p, encoding="utf-8") as fh:
                 m = json.load(fh)
         except (OSError, ValueError):
-            print(f"ledger: {p} is not a readable manifest", file=sys.stderr)
+            print(f"ledger: {p.replace(os.sep, '/')} is not a readable manifest", file=sys.stderr)
             return 2
         rows.append(row(os.path.basename(os.path.dirname(p)), m, root))
     buf = io.StringIO()
