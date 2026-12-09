@@ -45,4 +45,9 @@ page 20 (
             sequence: 30
         }
     )
+    process save-direct-comment (
+        name: Save with a direct comment (not compilable)
+        type: formAutoRowProcessing
+        comments: native-crud: the direct property is not the comments group
+    )
 )

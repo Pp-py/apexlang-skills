@@ -64,7 +64,7 @@ from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "framework", "lib"))
-from apx import parse, walk, prop, ParseError
+from apx import native_crud_reason, parse, walk, prop, ParseError
 from result import ROOT, RE_RUN, RE_TASK, Stop, context, rel, runtime_target, scrub, tree  # noqa: E402
 
 SCHEMAS = os.path.join(HERE, "..", "..", "..", "framework", "schemas")
@@ -356,7 +356,7 @@ def native_only(changes, settings, alias, architecture):
             if not processes or not nodes or nodes[0].kind != "page":
                 return False
             if any(prop(c, "type")[0] not in {"autoRowProcessing", "formAutoRowProcessing", "interactiveGridAutoRowProcessing"}
-                   or not re.match(r"^native-crud:\s*\S", prop(c, "comments")[0]) for c in processes):
+                   or not native_crud_reason(c) for c in processes):
                 return False
             # Opaque code and qualified identifiers need the package producer's review.
             if re.search(r'```|\w\s*\.\s*\w|"\s*\.|\.\s*"|invokeApi|plsql', text, re.I):

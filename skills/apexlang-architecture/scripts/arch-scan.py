@@ -27,7 +27,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "framework", "lib"))
-from apx import ParseError, collect, parse, prop, walk  # noqa: E402
+from apx import ParseError, collect, native_crud_reason, parse, prop, walk  # noqa: E402
 from plsql import LexError, mask  # noqa: E402
 from result import rel  # noqa: E402
 
@@ -51,7 +51,7 @@ def scan_apx(text, r, flag, advise):
         if c.kind != "process":
             continue
         kind = prop(c, "type")[0]
-        if kind in ARP and not re.match(r"^native-crud:\s*\S", prop(c, "comments")[0]):
+        if kind in ARP and not native_crud_reason(c):
             flag("AUTOMATIC_ROW_PROCESSING", r, prop(c, "type")[1], f"process {c.name}: {kind}")
         if kind != "executeCode" or "source.plsqlCode" not in c.props:
             continue
