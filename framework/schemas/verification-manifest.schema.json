@@ -60,6 +60,7 @@
         },
         "evidence": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/evidenceRef" } },
         "notApplicableReason": { "$ref": "common.schema.json#/$defs/safeText" },
+        "routeProducers": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["static", "plsql", "secrets", "runtime"] }, "description": "the producers this gate read because the task's route (the manifest's route) needs only those; absent, the gate read all of its producers" },
         "excludedBy": { "enum": ["config", "skip", "route"], "description": "why a gate that is not required was left out: the app's own setting (packageGate / securityGate / uiGate not true), the caller's --skip, or the change type (route) not needing it. Optional: a reader that does not know it loses nothing but the distinction." }
       },
       "allOf": [
@@ -96,8 +97,8 @@
           "then": { "properties": { "results": { "minItems": 2, "items": { "properties": { "kind": { "const": "ui-result" } } } } } }
         },
         {
-          "description": "the Security gate PASSes on four scopes: static, plsql, secrets and runtime",
-          "if": { "properties": { "gate": { "const": "security" }, "status": { "const": "PASS" } } },
+          "description": "the Security gate PASSes on four scopes: static, plsql, secrets and runtime — unless the route read fewer (routeProducers)",
+          "if": { "properties": { "gate": { "const": "security" }, "status": { "const": "PASS" } }, "not": { "required": ["routeProducers"] } },
           "then": { "properties": { "results": { "minItems": 4, "items": { "properties": { "kind": { "const": "security-result" } } } } } }
         },
         {

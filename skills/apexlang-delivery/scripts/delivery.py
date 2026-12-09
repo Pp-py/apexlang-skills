@@ -564,6 +564,7 @@ def main(argv):
                     }[gate]
                     if route_gates and route_gates.get(gate):       # the route reads fewer producers of this gate
                         files = [f for f in files if f[3] in route_gates[gate]]
+                        entry["routeProducers"] = list(route_gates[gate])
                     for g_, k_ in pexits:        # a producer key must name one this task has (a declared page counts without its file)
                         if g_ == gate and k_ not in [f[3] for f in files]:
                             raise Stop("BLOCKED", "BAD_EXIT", f"--exit {g_}/{k_}: no such producer in this task; {g_} has "
