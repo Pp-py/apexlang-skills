@@ -197,6 +197,29 @@ def check_skill_shape():
         bad("AGENTS.md: the loop omits the Package gate (opt-in packageGate, between validate and sync-check)")
 
 
+def check_routes():
+    """Each change type (framework/lib/route.py) has its instruction file in apexlang-delivery's
+    routes/, whose `Sequence:` line lists route.SEQUENCE[type] in order, and SKILL.md links it."""
+    sys.path.insert(0, os.path.join(REPO, "framework", "lib"))
+    import route
+    skill = read("skills/apexlang-delivery/SKILL.md")
+    for t in route.TYPES:
+        rel, problems = f"skills/apexlang-delivery/routes/{t}.md", []
+        if not os.path.exists(os.path.join(REPO, rel)):
+            bad(f"{rel}: missing (route {t})")
+            continue
+        m = re.search(r"^Sequence: (.+)$", read(rel), re.M)
+        got = tuple(x.strip(" `") for x in m.group(1).split("→")) if m else None
+        if got != route.SEQUENCE.get(t):
+            problems.append(f"Sequence: {got} — route.SEQUENCE['{t}'] is {route.SEQUENCE.get(t)}")
+        if f"routes/{t}.md" not in skill:
+            problems.append("SKILL.md does not link it")
+        if problems:
+            bad(f"{rel}: route", problems)
+        else:
+            ok(f"{rel}: its Sequence is route.SEQUENCE['{t}'], and SKILL.md links it")
+
+
 def check_versions_and_lock():
     plugin = json.loads(read(".claude-plugin/plugin.json"))
     market = json.loads(read(".claude-plugin/marketplace.json"))
@@ -540,6 +563,7 @@ def main():
     check_no_line_citations()
     check_frontmatter()
     check_skill_shape()
+    check_routes()
     check_versions_and_lock()
     check_duplicates()
     check_marker_minutes()

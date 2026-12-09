@@ -18,6 +18,14 @@ import subprocess
 from apx import ParseError, parse, walk
 
 TYPES = ("docs", "ui", "rule", "access", "full")
+# The steps each route runs, in order (apexlang-delivery's routes/<type>.md lists the same).
+_DEPLOY = ("validation", "sync", "import", "record-sync", "runtime")
+SEQUENCE = {
+    "docs": ("security", "delivery"),
+    "ui": _DEPLOY + ("security", "ui", "delivery"),
+    "rule": ("architecture",) + _DEPLOY[:1] + ("package",) + _DEPLOY[1:] + ("security", "ui", "delivery"),
+}
+SEQUENCE["access"] = SEQUENCE["full"] = SEQUENCE["rule"]
 RULE_KINDS = {"process", "validation", "computation", "branch", "dynamicAction", "action"}
 ACCESS_KINDS = {"authorization", "authentication"}
 ACCESS_KEY = re.compile(r"(?i)authoriz|authenticat|protection|escape|sessionState|securit")
