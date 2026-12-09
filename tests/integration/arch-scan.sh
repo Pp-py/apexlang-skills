@@ -50,5 +50,16 @@ expect_rc "the repo's examples are PASS" 0 "$REPO/skills/apexlang-architecture/e
 if q "assert d['advisories'] == [], d['advisories']"; then ok "every example executeCode is a marked thin wrapper"
 else bad "an example executeCode has no thin-wrapper marker"; fi
 
+# the same repo reached through another spelling of its path (a symlink here; on Windows the 8.3
+# short name of %TEMP%, RUNNER~1): still inside the repository
+mkdir -p "$WORK/app/src" && git -C "$WORK/app" init -q && cp "$FIX/pass/native-crud.apx" "$WORK/app/src/"
+if ln -s "$WORK/app" "$WORK/alias" 2>/dev/null && [[ -L "$WORK/alias" ]]; then
+  (cd "$WORK/app" && "$PY" "$SCAN" "$WORK/alias/src/native-crud.apx" > "$WORK/out.json" 2>/dev/null) || true
+  if q "assert d['status'] == 'PASS', d"; then ok "a path through another spelling of the repo is inside it"
+  else bad "a path through another spelling of the repo read as outside"; cat "$WORK/out.json"; fi
+else
+  ok "a path through another spelling of the repo: no symlinks here, skipped"
+fi
+
 echo "arch-scan: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]
