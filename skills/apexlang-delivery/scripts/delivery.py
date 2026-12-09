@@ -382,6 +382,20 @@ def native_only(changes, settings, alias, architecture):
     return True
 
 
+def split_by_route(base, changes, src_dir, alias):
+    """[{route, files}] when the task's files need more than one route, else []: a suggestion to
+    deliver each group as its own task. Markdown joins the most demanding group, never its own."""
+    groups = {}
+    for f in changes:
+        if not f.lower().endswith(".md"):
+            groups.setdefault(classify(base, [f], src_dir, alias, ROOT)[0], []).append(f)
+    if len(groups) < 2:
+        return []
+    top = most(*groups)
+    groups[top] += [f for f in changes if f.lower().endswith(".md")]
+    return [{"route": t, "files": sorted(groups[t])} for t in TYPES if t in groups]
+
+
 def local_reviews(changes, alias=None):
     """Independent source diagnostics, deliberately outside the delivery evidence lane."""
     skills = Path(HERE).parents[1]
@@ -634,7 +648,9 @@ def main(argv):
             if nxt and any(b["gate"] == nxt["gate"] for b in blockers):
                 command = None
                 hint = next(b["reason"] for b in blockers if b["gate"] == nxt["gate"])
+            split = split_by_route(a.base, changes, (settings or {}).get("apexlangDir") or "src", alias) if a.base else []
             print(json.dumps({"kind": "delivery-plan", "base": a.base or "HEAD", "app": alias, "route": manifest["route"],
+                              **({"split": split} if split else {}),
                               "deliveryBlockers": blockers, "parallelLocalWork": local_reviews(changes, alias) if nxt else [],
                               "environment": a.env, "changedFiles": changes, "gates": manifest["gates"],
                               "nextGate": nxt["gate"] if nxt else None, "nextStep": hint, "nextCommand": command}, indent=2))

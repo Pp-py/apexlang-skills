@@ -896,6 +896,21 @@ run "--route ui over a formatMask diff → rule: architecture required again" 4 
 if q "d['route']['declared'] == 'ui' and d['route']['detected'] == 'rule' and d['route']['effective'] == 'rule' and g['architecture']['required']" \
   && says "declared ui, the diff needs rule" && says "formatMask"; then ok "  ...the route goes up to the diff's and says why"; else bad "--route ui over rule"; fi
 run "--route bogus → BLOCKED" 2 --task T-1 --base HEAD --route bogus
+# --plan proposes one task per route when the diff mixes them; notes ride with the most demanding group
+git checkout -q -- src; printf 'page 10 (\n    name: Tipos\n    region tipos (\n        name: Tipos\n        type: classicReport\n    )\n)\n' > src/hr/pages/p00010.apx
+git add -A && git -c user.name=t -c user.email=t@example.org commit -qm p10
+sed -i 's/name: Tipos$/name: Tipos de gasto/' src/hr/pages/p00010.apx
+sed -i 's/    pageItem P21_MONTO (/    validation monto (\n        name: Monto\n        type: itemNotNull\n    )\n    pageItem P21_MONTO (/' src/hr/pages/p00021.apx
+printf '# notas\n' > NOTAS.md
+"$PY" "$DLV" --plan --task T-1 --base HEAD > "$WORK/out.json" 2> "$WORK/err.txt" || true
+if "$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); s=d['split']
+assert sorted((x['route'], x['files']) for x in s) == [('rule', ['NOTAS.md', 'src/hr/pages/p00021.apx']), ('ui', ['src/hr/pages/p00010.apx'])], s" "$WORK/out.json" 2>"$WORK/assert.txt"; then
+  ok "--plan: a ui page and a rule page → split in two tasks, the notes with the rule one"; else bad "--plan split"; cat "$WORK/assert.txt"; fi
+git checkout -q -- src/hr/pages/p00010.apx
+"$PY" "$DLV" --plan --task T-1 --base HEAD > "$WORK/out.json" 2> "$WORK/err.txt" || true
+if "$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); assert 'split' not in d, d.get('split')" "$WORK/out.json"; then
+  ok "--plan: one route → no split"; else bad "--plan: split on a single route"; fi
+rm -f NOTAS.md; git checkout -q -- src
 cd "$P"; T=.apex-evidence/T-1
 
 echo "delivery: $pass passed, $fail failed"
