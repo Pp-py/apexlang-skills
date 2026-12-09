@@ -17,6 +17,16 @@
       ]
     },
     "gates": { "type": "array", "items": { "$ref": "#/$defs/gate" } },
+    "route": {
+      "description": "The change type the task was routed as (framework/lib/route.py): the caller's (--route, or null), the one read from the diff against --base (full without one), and the one applied, the more demanding of the two. Optional: a manifest written before routing has none.",
+      "type": "object", "additionalProperties": false, "required": ["declared", "detected", "effective", "reasons"],
+      "properties": {
+        "declared": { "enum": ["docs", "ui", "rule", "access", "full", null] },
+        "detected": { "enum": ["docs", "ui", "rule", "access", "full"] },
+        "effective": { "enum": ["docs", "ui", "rule", "access", "full"] },
+        "reasons": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/safeText" } }
+      }
+    },
     "schemaCheck": {
       "description": "How the consumer validated the results it read: with jsonschema against these schemas. apexlang-delivery requires jsonschema and always writes \"jsonschema\"; \"structural\" is kept in the enum only so that manifests written by apexlang-delivery 0.7.1 or earlier — when, without jsonschema, it ran its own partial checks (kind, status vocabulary, task, criteria against status) — still validate. A manifest that says \"structural\" was NOT checked against these schemas.",
       "enum": ["jsonschema", "structural"]
@@ -50,7 +60,7 @@
         },
         "evidence": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/evidenceRef" } },
         "notApplicableReason": { "$ref": "common.schema.json#/$defs/safeText" },
-        "excludedBy": { "enum": ["config", "skip"], "description": "why a gate that is not required was left out: the app's own setting (packageGate / securityGate / uiGate not true) or the caller's --skip. Optional: a reader that does not know it loses nothing but the distinction." }
+        "excludedBy": { "enum": ["config", "skip", "route"], "description": "why a gate that is not required was left out: the app's own setting (packageGate / securityGate / uiGate not true), the caller's --skip, or the change type (route) not needing it. Optional: a reader that does not know it loses nothing but the distinction." }
       },
       "allOf": [
         {

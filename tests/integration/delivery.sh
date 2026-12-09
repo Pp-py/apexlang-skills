@@ -873,5 +873,30 @@ rm -f "$CORE/skills/apexlang-delivery/scripts/jsonschema.py"   # no framework/sc
 core_run
 if [[ $rc -eq 2 ]] && says "NO_SCHEMAS"; then ok "no schemas with jsonschema → BLOCKED (exit 2), not a crash"; else bad "no schemas: exit $rc, expected 2 with NO_SCHEMAS"; fi
 
+# --- the route: the change type, read from the diff against --base, decides which gates are required
+RT_REPO="$WORK/route"; mkdir -p "$RT_REPO/src/hr/pages"; git -C "$RT_REPO" init -q; cd "$RT_REPO"
+T=.apex-evidence/T-1; mkdir -p "$T" && printf '*\n' > .apex-evidence/.gitignore
+config '{ "appId": 100, "appAlias": "hr", "apexlangDir": "src", "sqlclConnection": "dev", "securityGate": true }'
+printf 'app 100 (\n    name: HR\n)\n' > src/hr/application.apx
+printf 'page 21 (\n    name: Gasto\n    pageItem P21_MONTO (\n        type: numberField\n        label {\n            label: Monto\n        }\n    )\n)\n' > src/hr/pages/p00021.apx
+git add -A && git -c user.name=t -c user.email=t@example.org commit -qm base
+sed -i 's/label: Monto/label: Importe/' src/hr/pages/p00021.apx      # a label: presentation only
+good hr 100
+rm -f "$T/architecture.json" "$T/security-hr-plsql.json" "$T/security-hr-runtime.json"
+run "route ui (detected): no architecture, plsql or security runtime result → PASS" 0 --task T-1 --base HEAD
+if q "d['route'] == {'declared': None, 'detected': 'ui', 'effective': 'ui', 'reasons': d['route']['reasons']} and g['architecture']['excludedBy'] == 'route' and not g['architecture']['required'] and g['security']['required'] and len(g['security']['results']) == 2" \
+  && says "architecture (route)"; then ok "  ...architecture out by route, security reads only static and secrets"; else bad "route ui"; fi
+run "no --base: the route is full, as before" 4 --task T-1
+if q "d['route']['effective'] == 'full' and g['architecture']['required'] and g['architecture']['status'] == 'NOT_RUN'"; then ok "  ...every gate required without a diff"; else bad "no --base: not full"; fi
+run "--route access over a ui diff → access (up is always allowed)" 4 --task T-1 --base HEAD --route access
+if q "d['route']['declared'] == 'access' and d['route']['effective'] == 'access' and g['architecture']['required']"; then ok "  ...declared access stands"; else bad "--route access"; fi
+sed -i 's/        type: numberField/        type: numberField\n        formatMask: 999G999/' src/hr/pages/p00021.apx
+good hr 100; rm -f "$T/architecture.json"
+run "--route ui over a formatMask diff → rule: architecture required again" 4 --task T-1 --base HEAD --route ui
+if q "d['route']['declared'] == 'ui' and d['route']['detected'] == 'rule' and d['route']['effective'] == 'rule' and g['architecture']['required']" \
+  && says "declared ui, the diff needs rule" && says "formatMask"; then ok "  ...the route goes up to the diff's and says why"; else bad "--route ui over rule"; fi
+run "--route bogus → BLOCKED" 2 --task T-1 --base HEAD --route bogus
+cd "$P"; T=.apex-evidence/T-1
+
 echo "delivery: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

@@ -31,6 +31,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert set(objects.rglob("*")) == before
     assert plan["nextCommand"][-1] == PAGE.as_posix()
     assert plan["changedFiles"] == [PAGE.as_posix()] and plan["nextGate"] == "architecture"
+    assert plan["route"]["effective"] == "full" and "a new app" in plan["route"]["reasons"][0], plan["route"]   # no application.apx in the base
     assert not (repo / ".apex-evidence").exists()
     task = repo / ".apex-evidence/T-42"
     task.mkdir(parents=True)
