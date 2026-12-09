@@ -103,6 +103,16 @@ def prop(comp, key):
     return comp.props.get(key, ("", comp.line))
 
 
+NATIVE_CRUD = re.compile(r"^native-crud:\s*\S")
+
+
+def native_crud_reason(comp):
+    """The reviewed native-CRUD rationale of a process: APEXlang keeps a component's comment in
+    the `comments { comments: ... }` group; a direct `comments:` property does not compile."""
+    value, _ = prop(comp, "comments.comments")
+    return value if NATIVE_CRUD.match(value) else ""
+
+
 DESTRUCTIVE = re.compile(r"(?i)(?:^|[\s_-])(delete|remove|reject|discard|purge|revoke|deactivate)(?:$|[\s_-])")
 CANCEL_RECORD = re.compile(r"(?i)^cancel[\s_-]+\w")             # "Cancel request", not "Cancel"
 
