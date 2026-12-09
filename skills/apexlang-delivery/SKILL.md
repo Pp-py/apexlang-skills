@@ -39,6 +39,8 @@ To deliver, classify the change by what it touches, and follow that route's file
 Pass the type as `--route` with `--base <commit before the task>`: `delivery.py` reads the type from the diff,
 raises yours to it when the diff needs more (never lowers it), and leaves out the gates the type does not need
 (`excludedBy: "route"`). A change that mixes types is best split, one task per type: `--plan` lists the groups (`split`).
+`scripts/ledger.py` reads every task's manifest into one row each — change type, controls, status, the sequence
+the gates completed in and whether it is the route's — and writes `<evidenceDir>/ledger.csv`.
 
 When a build request also asks for delivery, continue into the delivery loop. Reuse valid evidence for the same task, run, destination and source. Use the manifest's first outstanding gate to resume interrupted work. Routing chooses work and owners; it never authorizes a skip, import or promotion.
 

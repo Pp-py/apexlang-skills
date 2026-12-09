@@ -77,6 +77,8 @@ jobs:
         run: bash tests/integration/pkg-check.sh
       - name: apexlang-delivery aggregator (stamped results, a real Validation capture)
         run: bash tests/integration/delivery.sh
+      - name: apexlang-delivery ledger (one row per routed task)
+        run: bash tests/integration/ledger.sh
       - name: delivery --plan routing and the change-type classifier (disposable git repos)
         run: |
           PY=$(command -v python3 || command -v python)
