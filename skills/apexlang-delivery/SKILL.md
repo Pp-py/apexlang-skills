@@ -59,8 +59,9 @@ producer, then `delivery.py --task <id> --run <id>`: a result written without th
    files or directories>` looks up, read-only, the packages and procedures the change names. A change
    that touches no page, or a first import (the app is not in the database yet), is
    `--skip package:<reason>`. A FAIL or an UNKNOWN stops the lane before Sync.
-4. **Sync** — `apex-sync-check.sh check-import --app X [--env E] --task <id>`.
-5. **Import** — the import lane, each step only on the previous one's exit 0, never chained
+4. **Sync** — `apex-sync-check.sh deploy --app X [--env E] --task <id> [--files]`: its
+   check-import is this gate; on its PASS it runs step 5 itself. (`check-import` alone also works.)
+5. **Import** — done by `deploy`; otherwise the import lane, each step only on the previous one's exit 0, never chained
    with `;`: Validation PASS → `check-import` PASS (it lapses in 5 minutes, and speaks only for
    the LOCAL it compared) → `apex import` (or Oracle's deploy script) → `record-sync`. Nothing
    imports into an environment the user did not name, or into a `protected` one: those are the
@@ -88,8 +89,8 @@ is validated against the core's schemas with `jsonschema`, which this skill **re
 `framework/schemas/`, `delivery.py` stops `BLOCKED` (`NO_JSONSCHEMA`, `NO_SCHEMAS`) and writes no
 manifest — there is no weaker check. The result must also be **fresh**: made for this task, on the
 working tree as it is now (`GATES.md` §Freshness). Invalid → `UNKNOWN`. Missing or stale → `NOT_RUN`: a change to
-any tracked or untracked file — `apex-sync.json` included — makes the earlier results stale, and
-they are run again. Package, Security and UI are required only when the app opts in (until 1.0.0).
+any file but Markdown (notes: write them any time) — `apex-sync.json` included — makes the earlier
+results stale, and they are run again. Package, Security and UI are required only when the app opts in (until 1.0.0).
 The Runtime gate reads two results, `runtime-<key>.json` and `sync-<key>-record-sync.json`, and is `NOT_RUN`
 when `record-sync` is missing, is not `operation: record-sync`, or when the walkthrough's verdict (`context.timestamp`)
 is earlier than the `record-sync`'s (the same second is in order; a timestamp that cannot be read as a UTC time is

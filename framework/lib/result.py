@@ -96,6 +96,28 @@ def tree(scratch=None):
                 pass
 
 
+# A change made only of Markdown files (task notes, a README) deploys nothing and renders nothing:
+# it leaves every result fresh but the secrets scan's, which reads every tracked file. Measured
+# 09/12/2026: an agent that wrote its notes last re-ran the whole gate chain for them.
+INERT = re.compile(r"(?i)\.md$")
+
+
+def inert_since(then, now, objects=None):
+    """True when every path that differs between two working-tree hashes is Markdown. Strict on
+    doubt: an object git cannot read (another clone, a pruned scratch) is a real change."""
+    env = dict(os.environ)
+    if objects:
+        main = git("rev-parse", "--path-format=absolute", "--git-path", "objects") or ""
+        env.update(GIT_OBJECT_DIRECTORY=objects, GIT_ALTERNATE_OBJECT_DIRECTORIES=main)
+    try:
+        p = subprocess.run(["git", "-C", ROOT, "diff-tree", "-r", "--name-only", "-z", "--no-renames", then, now],
+                           capture_output=True, text=True, env=env, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    paths = [x for x in p.stdout.split("\0") if x]
+    return p.returncode == 0 and bool(paths) and all(INERT.search(x) for x in paths)
+
+
 RE_RUN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")      # a run id (APEX_RUN_ID, delivery.py --run)
 
 

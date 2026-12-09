@@ -5,6 +5,7 @@
 #   apex-sync-check.sh check-import   # gate before `apex import`
 #   apex-sync-check.sh check-export   # gate before `apex export`
 #   apex-sync-check.sh record-sync    # after a successful import/export
+#   apex-sync-check.sh deploy         # check-import, then on its PASS: import + record-sync
 #   apex-sync-check.sh status         # inspect syncpoint + both replicas
 #   apex-sync-check.sh doctor         # validate this machine's wiring end to end
 #   apex-sync-check.sh apps           # the apps apex-sync.json declares, as resolved
@@ -17,6 +18,13 @@
 #                <evidenceDir>/<id>/sync-<appAlias>[.<env>]-<subcommand>.json
 #   --force      record-sync only: record the syncpoint although nothing proves the
 #                Builder holds no unsynchronized work. The user's call, never an agent's.
+#   --files      deploy only: import just the changed page/LOV files (26.2+ DEV) when the
+#                check finds the payload eligible; otherwise the whole app is imported.
+#
+# deploy is one gated cycle in one call: check-import runs first, unchanged (its own
+# result and marker); only on its PASS does the import run, in the same SQLcl session
+# as the export record-sync snapshots — two SQLcl starts instead of five. Its verdict is
+# the record-sync's (sync-<key>-record-sync.json); nothing is imported on any other.
 #
 # Exit codes: 0 PASS · 1 FAIL/CONFLICT · 2 BLOCKED (precondition missing) ·
 #             3 UNKNOWN (started, outcome undeterminable — nothing authorized).
@@ -186,11 +194,12 @@ trap 'exit 129' HUP
 # ------------------------------------------------------------ arguments
 # Parsed before any setup, so a usage error never depends on SQLcl or a parser.
 SELF=${0##*/}
-USAGE="usage: $SELF check-import|check-export|record-sync|status|doctor|apps [--app <alias>] [--env <name>] [--task <id>] [--force]"
-SUB=""; OPT_FORCE=0; OPT_TASK=""; OPT_APP=""; OPT_ENV=""
+USAGE="usage: $SELF check-import|check-export|record-sync|deploy|status|doctor|apps [--app <alias>] [--env <name>] [--task <id>] [--force] [--files]"
+SUB=""; OPT_FORCE=0; OPT_TASK=""; OPT_APP=""; OPT_ENV=""; OPT_FILES=0; DEPLOY=0
 while (( $# )); do
   case "$1" in
     --force)   OPT_FORCE=1 ;;
+    --files)   OPT_FILES=1 ;;
     --app)     [[ -n "${2:-}" ]] || die "--app needs a value — $USAGE"; OPT_APP=$2; shift ;;
     --app=*)   OPT_APP=${1#--app=}; [[ -n "$OPT_APP" ]] || die "--app needs a value — $USAGE" ;;
     --env)     [[ -n "${2:-}" ]] || die "--env needs a value — $USAGE"; OPT_ENV=$2; shift ;;
@@ -200,20 +209,22 @@ while (( $# )); do
     -h|--help) echo "$USAGE"; exit 0 ;;
     -*)        die "unknown option: $1 — $USAGE" ;;
     *)         [[ -z "$SUB" ]] || die "unexpected argument: $1 — $USAGE"; SUB=$1
-               case "$SUB" in check-import|check-export|record-sync) R_OP=$SUB ;; esac ;;
+               case "$SUB" in check-import|check-export|record-sync) R_OP=$SUB ;; deploy) R_OP=record-sync ;; esac ;;
   esac
   shift
 done
 case "$SUB" in
   check-import|check-export|record-sync) R_OP=$SUB ;;
+  deploy) R_OP=record-sync; DEPLOY=1 ;;    # its verdict is the record-sync's; check-import runs first
   status|doctor|apps) ;;
   *) die "$USAGE" ;;
 esac
 (( OPT_FORCE == 0 )) || [[ "$SUB" == record-sync ]] || die "--force is only valid with record-sync"
+(( OPT_FILES == 0 )) || [[ "$SUB" == deploy ]] || die "--files is only valid with deploy"
 # A task id names a directory under the evidence dir: nothing that could leave it.
 RE_TASK='^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
 if [[ -n "$OPT_TASK" ]]; then
-  [[ -n "$R_OP" ]] || die "--task is only valid with check-import, check-export or record-sync"
+  [[ -n "$R_OP" ]] || die "--task is only valid with check-import, check-export, record-sync or deploy"
   [[ "$OPT_TASK" =~ $RE_TASK ]] || die "--task must match $RE_TASK (got '$OPT_TASK')"
 fi
 
@@ -235,7 +246,7 @@ _here=$PWD; CDPATH='' cd -P -- "$_d"; SCRIPT_DIR=$PWD; cd -- "$_here"
 [[ -z "$OPT_APP" || "$OPT_APP" =~ $RE_APP_ALIAS ]] || die "--app must be an app alias ($RE_APP_ALIAS) — got '$OPT_APP'"
 [[ -z "$OPT_ENV" || "$OPT_ENV" =~ $RE_APP_ALIAS ]] || die "--env must be an environment name ($RE_APP_ALIAS) — got '$OPT_ENV'"
 case "$SUB" in   # doctor reports a missing SQLcl instead of dying on it; apps never needs it
-  check-import|check-export|record-sync|status) command -v sql >/dev/null || blocked NO_SQLCL "SQLcl (sql) is required on PATH" ;;
+  check-import|check-export|record-sync|deploy|status) command -v sql >/dev/null || blocked NO_SQLCL "SQLcl (sql) is required on PATH" ;;
 esac
 
 # The JSON parser is resolved ONCE and by EXECUTION, never by `command -v`:
@@ -363,6 +374,11 @@ select_app() {  # $1 = index into the APPS_* arrays; sets the per-app globals
 APP_SRC=""; STATE_DIR=""; STATE=""; REF=""; GIT_HERMETIC=()
 export GIT_ATTR_NOSYSTEM=1
 [[ -z "$R_OP" ]] || select_app "${SEL[0]}"
+# deploy imports from inside this script, where the hook cannot see it: a protected
+# environment is the user's to deploy to, outside the agent, as the hook rules for a bare import.
+if (( DEPLOY )) && [[ "${APPS_PROT[${SEL[0]}]:-0}" == 1 ]]; then
+  blocked ENV_PROTECTED "environment '$ENV' of app '$ALIAS' is protected (apex-sync.json): deploy there is the user's to run, outside the agent."
+fi
 # The LOCAL this check compares, hashed before it starts; its marker is written only if
 # LOCAL still hashes the same at the end (write_marker).
 CHECK_TREE=""
@@ -396,12 +412,16 @@ EOF
 # a two-way `[[ "$n" == "1" ]]` made every unreadable answer look like "no app
 # here", i.e. it opened the gate on failure — the exact mistake this script
 # warns about where it refuses to wave a call through without a JSON parser.
-remote_app_exists() {
-  local n rc=0 q="select count(*) from apex_applications where application_id=$APP_ID"
-  n=$(run_sql "select /* apex-sync-appcount */ count(*) from apex_applications where application_id=$APP_ID;") || rc=1
-  n=${n//[[:space:]]/}
+# The count is fetched in the same SQLcl session as the export (export_builder probe):
+# one JVM start instead of two. APPCOUNT_RC is 0 only when the count line came back.
+APPCOUNT=""; APPCOUNT_RC=1
+count_evidence() {  # the count, as the result's evidence, before the export's
+  local q="select count(*) from apex_applications where application_id=$APP_ID"
   # Only a clean count is kept as evidence: an error text can carry a hostname.
-  if (( rc == 0 )) && [[ "$n" =~ ^[0-9]+$ ]]; then evidence sql 0 "$q" "$n"; else evidence sql "$rc" "$q" "unreadable"; fi
+  if (( APPCOUNT_RC == 0 )) && [[ "$APPCOUNT" =~ ^[0-9]+$ ]]; then evidence sql 0 "$q" "$APPCOUNT"; else evidence sql "$APPCOUNT_RC" "$q" "unreadable"; fi
+}
+remote_app_exists() {
+  local n=$APPCOUNT rc=$APPCOUNT_RC
   (( rc == 0 )) || return 2
   case "$n" in
     0)            return 1 ;;
@@ -415,13 +435,17 @@ remote_app_exists() {
 # import this is 'unavailable' until someone edits in the Builder. The guard's
 # core check (export+diff vs BASE) does not depend on it — this only feeds
 # the who/when report.
-BS=""
-builder_stamp() {  # → BS
-  local s
-  s=$(run_sql "select to_char(greatest(
+BS=""; BS_EXPORT=""   # BS_EXPORT: the stamp read in the export's own session (export_builder)
+stamp_sql() {  # → the query, its answer prefixed with $1 when given
+  printf '%s' "select '${1:-}'||to_char(greatest(
              nvl((select max(last_updated_on) from apex_application_pages where application_id=$APP_ID), date '1900-01-01'),
              nvl((select last_updated_on from apex_applications where application_id=$APP_ID), date '1900-01-01')
-           ),'YYYY-MM-DD\"T\"HH24:MI:SS') from dual;") || :      # best effort: who/when only
+           ),'YYYY-MM-DD\"T\"HH24:MI:SS') from dual;"
+}
+builder_stamp() {  # → BS
+  local s
+  if [[ -n "$BS_EXPORT" ]]; then s=$BS_EXPORT
+  else s=$(run_sql "$(stamp_sql)") || :; fi      # best effort: who/when only
   s=${s//[[:space:]]/}
   [[ "$s" == 1900-01-01* ]] && s="unavailable"
   BS=$s
@@ -445,29 +469,73 @@ REMOTE_DIR=""     # export_builder: scratch dir holding the Builder export (<ali
 BASE_APP_DIR=""   # materialize_base: the BASE tree's <alias>/ dir
 SNAP_COMMIT=""    # snapshot_export: the syncpoint commit just recorded
 
-export_builder() {  # exports REMOTE (the Builder) to a scratch dir; sets REMOTE_DIR
-  local scratch native; scratch=$(mktemp -d "${TMPDIR:-/tmp}/apex-sync-remote-XXXXXX"); TMPS+=("$scratch")
+# exports REMOTE (the Builder) to a scratch dir; sets REMOTE_DIR. Everything the run needs
+# from the database rides the same SQLcl session, since each start costs seconds:
+#   probe   first, the app count (APPCOUNT) — an absent app returns with REMOTE_DIR empty
+#   import  first, `apex import` of LOCAL into APP_ID (deploy): the export then snapshots
+#           what the import left; a failed import is UNKNOWN IMPORT_FAILED, nothing recorded
+# and always, after the export, the versions and the Builder stamp (BS_EXPORT).
+FILES_LIST=""   # deploy --files: repo-relative paths the check found eligible (file_import_hint)
+export_builder() {
+  local mode=${1:-} scratch native pre="" imp="" p
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/apex-sync-remote-XXXXXX"); TMPS+=("$scratch")
   native_path "$scratch"; native=$NP
   # Quoted only when it has to be: how SQLcl's `apex export -dir` tokenizes a path
   # with spaces is unverified here, so the quoting is a best effort and the error
   # below points at TMPDIR if it still fails.
   [[ "$native" == *" "* ]] && native="\"$native\""
+  if [[ "$mode" == probe ]]; then
+    # under `continue`: an unreadable count is "cannot tell" (2), and the export still runs
+    pre="whenever sqlerror continue
+select 'apex-sync-appcount '||count(*) from apex_applications where application_id=$APP_ID;
+"
+  elif [[ "$mode" == import ]]; then
+    native_path "$APP_SRC"; imp=$NP; [[ "$imp" == *" "* ]] && imp="\"$imp\""
+    pre="apex import -id $APP_ID -input $imp"
+    if [[ -n "$FILES_LIST" ]]; then
+      pre+=" -files"
+      for p in $FILES_LIST; do native_path "$ROOT/$p"; pre+=" $NP"; done
+    fi
+    pre+=$'\n'
+  fi
   # The same session reports which SQLcl and which APEX produced the export — for
   # the result's evidence, never for the verdict: after the export, so neither line
   # can stop it, and under `sqlerror continue`, so neither can fail it.
   local out rc=0
-  out=$(run_sql "apex export -applicationid $APP_ID -expType APEXLANG -dir $native
+  out=$(run_sql "${pre}apex export -applicationid $APP_ID -expType APEXLANG -dir $native
 whenever sqlerror continue
 version
-select 'apex-sync-apex-version '||version_no from apex_release;") || rc=$?
-  evidence command "$rc" "apex export -applicationid $APP_ID -expType APEXLANG -dir <scratch>"
-  (( rc == 0 )) || unknown EXPORT_FAILED "the Builder export failed (SQLcl exited non-zero) — check the connection with: $SELF doctor"
+select 'apex-sync-apex-version '||version_no from apex_release;
+$(stamp_sql 'apex-sync-stamp ')") || rc=$?
   local l re_sqlcl='\(SQLcl\) version: .* build: *([0-9][0-9.]*[0-9])' re_apex='^[[:space:]]*apex-sync-apex-version ([0-9][0-9.]*[0-9])'
+  local re_count='^[[:space:]]*apex-sync-appcount[[:space:]]*([^[:space:]]*)' re_stamp='^[[:space:]]*apex-sync-stamp ([^[:space:]]+)'
+  local imp_id="" imp_ok=0 re_imp_id='Importing application ID: *([0-9]+)'
   lines_of "${out//$'\r'/}"
   for l in ${LINES[@]+"${LINES[@]}"}; do        # the first line that names each
     [[ -z "$R_SQLCL_VERSION" && "$l" =~ $re_sqlcl ]] && R_SQLCL_VERSION=${BASH_REMATCH[1]}
     [[ -z "$R_APEX_VERSION" && "$l" =~ $re_apex ]] && R_APEX_VERSION=${BASH_REMATCH[1]}
+    [[ "$mode" == probe && "$APPCOUNT_RC" != 0 && "$l" =~ $re_count ]] && { APPCOUNT=${BASH_REMATCH[1]}; APPCOUNT_RC=0; }
+    [[ -z "$BS_EXPORT" && "$l" =~ $re_stamp ]] && BS_EXPORT=${BASH_REMATCH[1]}
+    [[ -z "$imp_id" && "$l" =~ $re_imp_id ]] && imp_id=${BASH_REMATCH[1]}
+    [[ "$l" == *"Import successful"* ]] && imp_ok=1
   done
+  [[ "$mode" == probe ]] && count_evidence
+  if [[ "$mode" == probe && "$APPCOUNT_RC" == 0 && "$APPCOUNT" == 0 ]]; then
+    REMOTE_DIR=""; return 0                       # nothing to export: check-import decides what that means
+  fi
+  if [[ "$mode" == import ]]; then
+    # SQLcl ends 0 after a failed import (compile errors, an unknown option): only its own
+    # success line, for this app id, counts. A failure here records nothing.
+    if (( imp_ok )) && [[ "$imp_id" == "$APP_ID" ]]; then
+      evidence command 0 "apex import -id $APP_ID -input $SRC_REL${FILES_LIST:+ -files $FILES_LIST}"
+    else
+      evidence command 1 "apex import -id $APP_ID -input $SRC_REL${FILES_LIST:+ -files …}"
+      printf '%s\n' "${out//$'\r'/}" | grep -E -i 'import|error|line:|file:|column:|type:' | head -20 >&2 || :
+      unknown IMPORT_FAILED "the import into app $APP_ID did not report success${imp_id:+ (SQLcl named app $imp_id)} — nothing was recorded. The Builder may hold a partial import: run check-import before trying again."
+    fi
+  fi
+  evidence command "$rc" "apex export -applicationid $APP_ID -expType APEXLANG -dir <scratch>"
+  (( rc == 0 )) || unknown EXPORT_FAILED "the Builder export failed (SQLcl exited non-zero) — check the connection with: $SELF doctor"
   [[ -f "$scratch/$ALIAS/application.apx" ]] || unknown EXPORT_FAILED "the Builder export produced no $ALIAS/application.apx in $scratch (SQLcl was given -dir $native) — check the connection and app id; if app $APP_ID does not exist in the workspace yet, remote_app_exists should have caught it before here; if that path holds spaces, point TMPDIR at one that does not"
   REMOTE_DIR=$scratch
 }
@@ -647,7 +715,8 @@ file_import_hint() {
     paths+=" $SRC_REL/$path"
   done <<<"$changes"
   note "DEV only, from the repo root, if SQLcl help apex import lists -files and all dependencies are present:"
-  note "apex import -input $SRC_REL -files$paths"
+  note "apex import -id $APP_ID -input $SRC_REL -files$paths   (or: $SELF deploy --files)"
+  if [[ -n "${APEX_SYNC_FILES_OUT:-}" ]]; then printf '%s\n' "${paths# }" > "$APEX_SYNC_FILES_OUT" || :; fi
 }
 
 payload_report() {  # $1 = materialized BASE app dir
@@ -1002,6 +1071,7 @@ cmd_check_import() {
     blocked APP_ID_MISMATCH "$SRC_REL/deployments/default.json says app $sid, apex-sync.json says $APP_ID — an import would target app $sid while this check compares app $APP_ID. Fix whichever is wrong."
   fi
 
+  export_builder probe; local scratch=$REMOTE_DIR   # the count and the export: one SQLcl session
   local app_rc=0; remote_app_exists || app_rc=$?
   if (( app_rc == 1 )); then
     # "Not visible" is only a first publication when there was never a sync. With a
@@ -1023,7 +1093,7 @@ cmd_check_import() {
     return 0
   fi
 
-  export_builder; local scratch=$REMOTE_DIR
+  [[ -n "$scratch" ]] || unknown EXPORT_FAILED "the Builder export produced nothing although app $APP_ID was not reported absent — check the connection with: $SELF doctor"
   echo "  Builder exported to scratch: $scratch"
 
   if ! have_base; then
@@ -1153,9 +1223,15 @@ marker_fresh() {  # $1 = import|export — written by a PASS less than TTL_SECON
 #                         (this is the state right after an export).
 #   forced                --force: the user's explicit decision, kept in state.json.
 cmd_record_sync() {
-  echo "apex-sync-guard: record-sync — exporting the Builder to snapshot its canonical state…"
   local scratch c s basis=""
-  export_builder; scratch=$REMOTE_DIR
+  if (( DEPLOY )); then
+    echo "apex-sync-guard: deploy — importing ${FILES_LIST:+the listed files of }LOCAL into app $APP_ID, then exporting the Builder to snapshot it…"
+    export_builder import
+  else
+    echo "apex-sync-guard: record-sync — exporting the Builder to snapshot its canonical state…"
+    export_builder
+  fi
+  scratch=$REMOTE_DIR
   if marker_fresh import; then
     basis=fresh-check
   elif have_base && materialize_base && tree_diff "$BASE_APP_DIR" "$scratch/$ALIAS" && blocking "$TD" && [[ -z "$BL" ]]; then
@@ -1306,11 +1382,31 @@ cmd_status() {
   if have_base; then materialize_base; payload_report "$BASE_APP_DIR"; fi
 }
 
+# deploy: the check runs first, as its own run (its result, its marker). Only its PASS
+# goes on to the import; any other verdict is the deploy's exit, with nothing imported.
+deploy_check() {
+  local args=(check-import) rc=0 out=""
+  [[ -n "$OPT_APP" ]] && args+=(--app "$OPT_APP")
+  [[ -n "$OPT_ENV" ]] && args+=(--env "$OPT_ENV")
+  [[ -n "$OPT_TASK" ]] && args+=(--task "$OPT_TASK")
+  if (( OPT_FILES )); then out=$(mktemp "${TMPDIR:-/tmp}/apex-sync-files-XXXXXX"); TMPS+=("$out"); fi
+  APEX_SYNC_FILES_OUT=$out bash "$SCRIPT_DIR/${_self##*/}" "${args[@]}" || rc=$?
+  if (( rc != 0 )); then
+    echo "apex-sync-guard: deploy stopped at check-import (exit $rc) — nothing was imported." >&2
+    R_OP=""; exit "$rc"
+  fi
+  if (( OPT_FILES )); then
+    FILES_LIST=$(cat "$out" 2>/dev/null) || FILES_LIST=""
+    [[ -n "$FILES_LIST" ]] || note "--files: the payload is not eligible for a file-level import (see the check above) — importing the whole app."
+  fi
+  echo ""
+}
+(( DEPLOY )) && deploy_check
 [[ -n "$R_OP" ]] && results_init
 case "$SUB" in
   check-import) cmd_check_import ;;
   check-export) cmd_check_export ;;
-  record-sync)  cmd_record_sync ;;
+  record-sync|deploy) cmd_record_sync ;;
   status)       for _i in "${!SEL[@]}"; do (( _i )) && echo ""; select_app "${SEL[$_i]}"; cmd_status; done ;;
   doctor)       cmd_doctor ;;
   apps)         cmd_apps ;;

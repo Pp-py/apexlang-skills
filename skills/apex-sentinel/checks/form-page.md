@@ -10,6 +10,7 @@
 2. Fill every required item and submit as **one batched round-trip** (fill form / `run code`). Assert the success notification and — the part that matters — that the page came back in **edit mode**: `eval` → `apex.item('Px_<PK>').getValue()` is now non-empty. That is the generated PK the process copied back; empty means the write happened but the page lost the row.
 3. **Edit mode.** Open the same row the real way (from the list that links to it, so APEX sets the PK item and carries the session) and assert the items are **prefilled** via `eval` of `apex.item(...).getValue()` — not a fresh snapshot.
 4. Change one value, submit, and assert the new value survives a reload of the same PK.
+5. **Number items, in the app's language.** Enter a plain integer (`150000`), one with the language's group separator (`150.000` in `es`) and one with the other separator (`1500.5` in `es`). Read each saved value back with SQLcl: a value saved as another number (`1500.5` → 15005) or a plain integer refused are both FAIL. Observed in one run: one build saved 15005 silently; the other build's fix refused `123000`.
 
 ## Rejection path (non-mutating, high value)
 

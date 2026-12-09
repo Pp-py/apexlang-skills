@@ -149,6 +149,11 @@ git checkout -q -- t.sql
 run "fresh: an untracked file counts too" 1 fresh --task T-1 "$A"
 rm -f untracked.txt
 run "fresh: the tree back as it was → fresh again" 0 fresh --task T-1 "$A"
+printf '# notas\n' > NOTAS.md
+run "fresh: only Markdown changed → still fresh" 0 fresh --task T-1 "$A"
+cp "$A" .apex-evidence/T-1/security-hr-secrets.json
+run "fresh: ...but not a secrets scan's result, which reads Markdown too" 1 fresh --task T-1 .apex-evidence/T-1/security-hr-secrets.json
+rm -f NOTAS.md .apex-evidence/T-1/security-hr-secrets.json
 "$PY" -c "import json,sys
 d = json.load(open(sys.argv[1])); d['context']['repo'].pop('tree')
 json.dump(d, open(sys.argv[2], 'w'))" "$A" "$WORK/old.json"   # paths as arguments: Git Bash converts those, not literals

@@ -118,6 +118,9 @@ statement about them.
   hashes to its `context.repo.tree` — tracked and untracked files, ignored ones left out, so
   results in the evidence dir never change it. Read for another task, after a file changed, or
   with no `tree` recorded, it is stale: the consumer records `NOT_RUN`, not the old status.
+  A change made only of Markdown files (`*.md`: task notes, a README) is the exception: it
+  deploys and renders nothing, so it leaves results fresh — all but the secrets scan's, which
+  reads those files. Any other file in the same change makes them all stale, as before.
   `framework/scripts/evidence.py fresh --task <id> <result>…` says which (exit 0 fresh · 1 stale).
   Nothing expires on a clock; the marker's 5 minutes are the hook's, not a result's. The one clock a consumer
   reads is a sequence, not an age: within a task, the Runtime verdict's `context.timestamp` must not be earlier

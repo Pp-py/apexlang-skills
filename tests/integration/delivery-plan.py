@@ -49,6 +49,19 @@ with tempfile.TemporaryDirectory() as directory:
             package = next(g for g in json.loads(result.stdout)["gates"] if g["gate"] == "package")
             assert package["required"] == (not native), package
 
+    # Notes written after the gates: a Markdown-only change leaves the results fresh, in the
+    # preview too (its tree lives in a scratch object store, never in the repo's).
+    (repo / "NOTAS.md").write_text("# notas\n")
+    for extra in [("--plan",), ()]:
+        before = set(objects.rglob("*"))
+        result = run(*args, *extra, check=False)
+        arch = next(g for g in json.loads(result.stdout)["gates"] if g["gate"] == "architecture")
+        assert arch["status"] == "PASS", (arch, result.stderr)   # NOT_RUN (stale) without the rule
+        assert extra or "only Markdown changed since" in result.stderr, result.stderr
+        if extra:
+            assert set(objects.rglob("*")) == before
+    (repo / "NOTAS.md").unlink()
+
     blocked_args = (*args, "--exit", "package:2")
     preview = json.loads(run(*blocked_args, "--plan").stdout)
     assert any(b["gate"] == "package" for b in preview["deliveryBlockers"])

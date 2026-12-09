@@ -45,7 +45,7 @@ d = json.load(open(sys.argv[1]))
 for c in d["criteria"]:
     for f in c["findings"]: print(c["id"], f["path"].rsplit("/", 1)[1], f["line"])
 for a in d["advisories"]: print("ADVISE", a["id"])' "$WORK/out.json" | tr -d '\r' | sort)
-want=$( { tr -d '\r' < "$FIX/fail.expected"; printf 'ADVISE SEC-SESSION-TIMEOUTS\nADVISE SEC-SESSION-TIMEOUTS\nADVISE SEC-SESSION-REJOIN\n'; } | sort)
+want=$( { tr -d '\r' < "$FIX/fail.expected"; printf 'ADVISE SEC-SESSION-TIMEOUTS\nADVISE SEC-SESSION-TIMEOUTS\nADVISE SEC-SESSION-REJOIN\nADVISE SEC-ACTION-AUTHZ\n'; } | sort)
 if [[ "$got" == "$want" ]]; then ok "fail/ findings and advisories match fail.expected"
 else bad "fail/ findings differ from fail.expected"; diff <(echo "$want") <(echo "$got") || true; fi
 
