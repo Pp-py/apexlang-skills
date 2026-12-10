@@ -81,6 +81,18 @@ assert_json "a key with no unit is no deviation (chart.valueLabels over p00010 o
 expect_rc "an .apx the parser cannot follow is UNKNOWN (propose)" 3 propose "$FIX/unparsed.apx"
 expect_rc "an .apx the parser cannot follow is UNKNOWN (check)" 3 check --guide "$FIX/guide-ok.md" "$FIX/unparsed.apx"
 
+# ---- paths are shown with / on every platform (Windows CI) ----
+if "$PY" - "$SCAN" <<'PYCHK' 2>/dev/null; then ok "paths are shown with /, also under Windows separators"; else bad "paths are shown with /, also under Windows separators"; fi
+import importlib.util, ntpath, sys
+spec = importlib.util.spec_from_file_location("style_scan", sys.argv[1])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.os.path, m.os.sep = ntpath, "\\"
+try:
+    sys.exit(0 if m.shown("pages\\p00010-list.apx") == "pages/p00010-list.apx" else 1)
+finally:
+    import os, posixpath; m.os.path, m.os.sep = posixpath, "/"
+PYCHK
+
 echo
 echo "$pass passed, $fail failed"
 [[ $fail -eq 0 ]]

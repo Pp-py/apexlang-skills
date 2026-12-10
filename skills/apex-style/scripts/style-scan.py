@@ -40,6 +40,15 @@ DML_PROCESS = {"formAutoRowProcessing", "invokeApi"}
 RE_CHK = re.compile(r"\[chk:\s*([\w.]+)(?:=([^\]\s]+))?\s*\]")
 
 
+def shown(path):
+    """A path as the output shows it: relative to the current directory when it can be, always with /."""
+    try:
+        path = os.path.relpath(path)
+    except ValueError:          # Windows: another drive
+        path = os.path.abspath(path)
+    return path.replace(os.sep, "/")
+
+
 def is_login(page):
     return page.name == "9999" or prop(page, "alias")[0].upper() == "LOGIN" \
         or "login" in prop(page, "appearance.pageTemplate")[0].lower()
@@ -59,15 +68,15 @@ def measure(files):
             with open(f, encoding="utf-8") as fh:
                 root = parse(fh.read().split("\n"))
         except (ParseError, UnicodeDecodeError) as e:
-            unparsed.append({"file": os.path.relpath(f), "reason": str(e)})
+            unparsed.append({"file": shown(f), "reason": str(e)})
             continue
-        trees.append((os.path.relpath(f), root))
+        trees.append((shown(f), root))
         for c in root.children:
             if c.kind == "app":
                 home = home or prop(c, "navigation.homeUrl.page")[0]
                 lang = prop(c, "globalization.primaryLanguage")
                 if lang[0]:
-                    add(found, "app.language", lang[0], os.path.relpath(f), lang[1])
+                    add(found, "app.language", lang[0], shown(f), lang[1])
     home = home or "1"
 
     for path, root in trees:
@@ -135,7 +144,7 @@ def check(guide, files):
         devs = [loc for v, locs in m[key]["values"].items() if v != expected for loc in locs]
         total += len(devs)
         rows.append({"key": key, "expected": expected, "units": m[key]["units"], "deviations": devs})
-    out = {"mode": "check", "guide": os.path.relpath(guide), "unparsed": unparsed,
+    out = {"mode": "check", "guide": shown(guide), "unparsed": unparsed,
            "unknownKeys": [{"key": k, "line": n} for k, n in unknown], "badLines": bad,
            "checks": rows, "deviations": total}
     return out, unparsed

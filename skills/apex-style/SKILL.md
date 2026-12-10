@@ -34,7 +34,8 @@ Written `- Filas intercaladas en reportes [chk: report.altRows]`. A rule without
 ## Start a guide
 
 - **New app:** copy the template. For each new page, take the user's sketch or screenshot and transcribe it to a wireframe, or propose one from the request and Oracle's patterns. The user approves the wireframe before the page is built.
-- **Existing app:** run `python3 scripts/style-scan.py propose <apexlangDir>`. Show the user each key as "N of M", with its `suggest`; every `decide: true` is the user's pick. Write only the lines the user approves.
+- **Existing app:** run `python3 scripts/style-scan.py propose <apexlangDir>`. Show the user each key as "N of M", with its `suggest`; every `decide: true` is the user's pick. A suggested `no` means the app does not do it: ask whether it
+  should, and write the line only on a yes. Write only the lines the user approves.
 
 ## Dispatch
 
