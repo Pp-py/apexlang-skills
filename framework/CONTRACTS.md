@@ -113,14 +113,16 @@ earlier than its own (one second resolution; a timestamp it cannot parse is `UNK
 `check-import` alone, and `--exit runtime:<code>` speaks for the runtime-result only. No schema changed: the stable
 `verification-manifest` already admits several results under a gate.
 
-## The frozen interface (0.8.x)
+## The frozen interface (0.9.x)
 
 What a consumer may rely on. Changing any of it is a minor release with a `CHANGELOG.md`
 entry; removing any of it, a major one.
 
 - **Scripts.** `skills/apex-sync-guard/scripts/apex-sync-check.sh
-  check-import|check-export|record-sync|status|doctor|apps [--app <alias>] [--env <name>] [--task <id>] [--force]`
-  (exit 0 PASS · 1 FAIL/CONFLICT · 2 BLOCKED · 3 UNKNOWN).
+  check-import|check-export|record-sync|deploy|status|doctor|apps [--app <alias>] [--env <name>] [--task <id>] [--force] [--files]`
+  (exit 0 PASS · 1 FAIL/CONFLICT · 2 BLOCKED · 3 UNKNOWN; `deploy` runs `check-import` and, only on
+  its PASS, imports LOCAL and records the syncpoint in one SQLcl session — a failed import is 3
+  `IMPORT_FAILED`, a protected environment 2 `ENV_PROTECTED`).
   `skills/apex-sync-guard/scripts/apex-sync-hook.sh` — Claude Code `PreToolUse`, matcher
   `Bash|PowerShell`, exit 0 allow · 2 block. `skills/apex-sentinel/scripts/pw.sh [--app <alias>]
   [--env <name>] <subcommand>` (exit 0 · 2 refused or login unverified · 3 recovered on a logged-out page ·
@@ -140,11 +142,15 @@ entry; removing any of it, a major one.
   0 PASS · 1 FAIL · 2 BLOCKED · 3 UNKNOWN; a refused draft 2, nothing written — a draft whose `app.appId` contradicts apex-sync.json's is refused); `evidence.py fresh
   --task <id> <result.json>…` (exit 0 fresh · 1 stale · 2 not a result · 3 no tree).
   `skills/apexlang-delivery/scripts/delivery.py --task <id> [--app <alias>] [--env <name>]
-  [--skip <gate>:<reason>]… [--exit <gate>[/<producer>]:<code>]… [--page <page>[:dialog]]… [--run <id>]` (`--exit <gate>/<producer>:<code>` speaks for one producer — security `static|plsql|secrets|runtime`, ui `static|runtime-<page>`, runtime `walkthrough|record-sync`, sync `check-import`, and `architecture`, `validation`, `package` — a specific exit 0 never neutralizes the gate's non-zero one, duplicates with two codes and unknown keys are BLOCKED `BAD_EXIT`; `--run`, default `$APEX_RUN_ID` — GAP-14 — reads only the results whose optional `context.runId` is that id: another id or none is `NOT_RUN` (stale), a bad id BLOCKED `BAD_RUN`, and the manifest records it; a producer claims its destination before the work (`<result>.lock`, `<result>.prev`; `CLAIM_HELD`, `STATE_UNWRITABLE`) and `evidence.py capture` writes the output's `sha256` in its `.exit.json`; every producer writes `context.runId` from `APEX_RUN_ID` when it is a valid id, and `evidence.py capture` writes `runId` in the capture's `.exit.json`; `--page` declares a page the change
+  [--skip <gate>:<reason>]… [--exit <gate>[/<producer>]:<code>]… [--page <page>[:dialog]]… [--run <id>]
+  [--plan] [--base <rev>] [--route docs|ui|rule|access|full]` (`--plan` previews the gates and writes nothing;
+  `--base` is the revision before the whole task; `--route` declares the change type, and the effective route
+  is the more demanding of it and the one detected from the diff — without `--route` every gate stays required;
+  `--exit <gate>/<producer>:<code>` speaks for one producer — security `static|plsql|secrets|runtime`, ui `static|runtime-<page>`, runtime `walkthrough|record-sync`, sync `check-import`, and `architecture`, `validation`, `package` — a specific exit 0 never neutralizes the gate's non-zero one, duplicates with two codes and unknown keys are BLOCKED `BAD_EXIT`; `--run`, default `$APEX_RUN_ID` — GAP-14 — reads only the results whose optional `context.runId` is that id: another id or none is `NOT_RUN` (stale), a bad id BLOCKED `BAD_RUN`, and the manifest records it; a producer claims its destination before the work (`<result>.lock`, `<result>.prev`; `CLAIM_HELD`, `STATE_UNWRITABLE`) and `evidence.py capture` writes the output's `sha256` in its `.exit.json`; every producer writes `context.runId` from `APEX_RUN_ID` when it is a valid id, and `evidence.py capture` writes `runId` in the capture's `.exit.json`; `--page` declares a page the change
   touched: the `<page>` of `ui-<key>-runtime-<page>.json`, repeatable, once each, `:dialog` when it opens a dialog — under
   `uiGate` the UI gate reads that file for that page and is `NOT_RUN` with no `--page`; python3 and the `jsonschema` package, required — without it, or without `framework/schemas/`, exit 2 BLOCKED
   (`NO_JSONSCHEMA`, `NO_SCHEMAS`) and no manifest; the manifest on stdout and in the task dir, a gate that is not required
-  carrying the optional `excludedBy` (`config`: the app did not opt in · `skip`: `--skip`) and, on stderr, one
+  carrying the optional `excludedBy` (`config`: the app did not opt in · `skip`: `--skip` · `route`: the change type does not need it) and, on stderr, one
   `not evaluated: <gate> (<config|skip>), …` line on every outcome; exit 0 PASS ·
   1 FAIL or CONFLICT · 2 BLOCKED · 3 UNKNOWN · 4 NOT_RUN). They share `framework/lib/` (the `.apx`
   reader, the PL/SQL lexer and the result envelope).

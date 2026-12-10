@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.9.0 — 2026-12-10
+
+From the 09/12/2026 A/B benchmark (Sonnet, `FinOff/bench-v2`), where the arm with this framework took
+twice as long as the control, and its rerun on 10/12/2026, where it matched the control on time and
+cost (34 min · USD 4.58 against 32 min · USD 4.75, both 11/11 and 19/19). **This is a minor release:**
+it adds to the frozen interface (`framework/CONTRACTS.md`) — `apex-sync-check.sh deploy` and
+`--files`, `delivery.py --plan`, `--base` and `--route`, the manifest's `route`, `routeProducers` and
+`excludedBy: "route"`. Nothing is removed, and without `--route` every gate stays required as before.
+
+**Behavior changes**
+- **Deliveries are routed by change type** (#47). `framework/lib/route.py` classifies a task's diff as
+  `docs` < `ui` < `rule` < `access` < `full`. `ui` is an allow-list of presentation properties, and an
+  empty diff is `full`. `delivery.py --route <type>` declares the type: the effective route is the more
+  demanding of the declared and the detected one, so `--route` never lowers what the diff needs. The
+  manifest records `route` (`declared`, `detected`, `effective`, `reasons`). Gates the route does not
+  need are `excludedBy: "route"`, and a Security gate the route reads in part names its
+  `routeProducers`. `--plan` suggests one task per route when a change mixes them.
+- **A Markdown-only change leaves gate results fresh** (#46). `delivery.py` and `evidence.py fresh`
+  treat a tree that differs only in `*.md` files as fresh. The exception is the secrets scan's result,
+  which reads them. Notes written after the gates no longer force the whole chain again.
+- **`apex-sync-check.sh deploy [--files]`: one gated sync cycle per call** (#46). `check-import` runs
+  unchanged, and only on its PASS does the guard import LOCAL and record the syncpoint in the same SQLcl
+  session: two SQLcl starts instead of five, and no window between check and import. Any other verdict
+  imports nothing. A failed import is `UNKNOWN IMPORT_FAILED` with nothing recorded, and a protected
+  environment is `BLOCKED ENV_PROTECTED`. Measured on APEX 26.2 / SQLcl 26.3.1: ~34 s before, 25 s
+  after (23 s with `--files`). `check-import` and `record-sync` alone also start SQLcl once each.
+- **Targeted DEV imports on 26.2+** (#44). `check-import` suggests `apex import -files` (with `-id <appId>`)
+  when only pages or LOVs changed, in a DEV environment, with both replicas on 26.2+. The suggestion
+  never replaces the whole-app conflict check.
+- **Reviewed native CRUD** (#44, #45). An operation may use APEX native row processing instead of a
+  package when it is reviewed. The rationale goes in the component's `comments { comments: native-crud:
+  <reason> }` group, which is the form that compiles in 26.2. `arch-scan.py` and `delivery.py --base`
+  read it; the architecture result gains branch `B4` and layer `native-crud`.
+- **`SEC-ACTION-AUTHZ` accepts a review mark** (#46). A destructive component, or its page, carrying
+  `comments { comments: action-authz review: <reason> }` is an advisory instead of a FAIL. When the
+  requirement defines no roles, the agent asks and records the answer.
+
+**Skills and documents**
+- `apexlang-delivery`: `routes/{docs,ui,rule,access,full}.md`, one instruction file per route, each
+  with its `Sequence:` line. `scripts/ledger.py` writes the ledger of routed tasks (`tarea`, `tipo de
+  cambio`, `controles`, `estado`, `secuencia`, `en orden`). `references/gate-commands.md` is new.
+- `apexlang-architecture`: per operation, reviewed native CRUD or an owning package; ask the user when
+  the choice stays inconclusive.
+- `apex-sentinel`: after a fix, repeat the journey with the values that passed before. `form-page`
+  checks number items in the app's language (plain integer, group separator, the other separator),
+  each read back with SQLcl.
+- The CI example pins `v0.8.1` (#43); this release moves it to `v0.9.0`.
+
+**Fixes**
+- `framework/lib/result.py`: a path inside the repo is inside it under any spelling (Windows 8.3
+  short names, symlinks).
+
 ## 0.8.1 — 2026-11-16
 
 From the analysis of the Phase 4 benchmark (FinOff), where the arm with this framework scored below the
