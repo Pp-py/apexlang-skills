@@ -1,0 +1,19 @@
+page 1 (
+    name: Inicio
+    region chart-tipo (
+        name: Gastos por tipo
+        type: chart
+        series por-tipo (
+            name: Por tipo
+            label {
+                show: true
+            }
+        )
+        series por-mes (
+            name: Por mes
+            label {
+                show: false
+            }
+        )
+    )
+)

@@ -5,8 +5,8 @@
 [![Agent Skills](https://img.shields.io/badge/agent--skills-SKILL.md-6e56cf)](https://agentskills.io)
 
 An engineering framework for building **Oracle APEX** apps as **APEXlang** declarative source
-(`.apx`) with coding agents — on top of Oracle's official APEXlang skills. Six skills
-(architecture, sync safety, runtime proof, UI, security, delivery) behind **fail-closed gates** that leave
+(`.apx`) with coding agents — on top of Oracle's official APEXlang skills. Seven skills
+(architecture, sync safety, runtime proof, UI, security, delivery; style, which guides and never blocks) behind **fail-closed gates** that leave
 **machine-readable evidence**, so "it works" is something a result file shows, not something an
 agent says.
 
@@ -32,7 +32,7 @@ Oracle Official Skills    apex@oracle-skills — the language, inventory, genera
         │                 compile, import/export        (verified revision: framework/oracle-skills.lock.json)
         ▼
 apexlang-skills           apexlang-architecture · apex-sync-guard · apex-sentinel · apex-ux
-        │                 · apex-security · apexlang-delivery
+        │                 · apex-security · apexlang-delivery · apex-style
         │                 + framework/: principles, contracts, gates, evidence, capability matrix
         ▼
 Engineering guardrails    single write path · fail-closed gates · evidence, not claims
@@ -45,6 +45,7 @@ Engineering guardrails    single write path · fail-closed gates · evidence, no
 | compilation (`apex validate` through SQLcl) | **whether the change works** — [`apex-sentinel`](skills/apex-sentinel/SKILL.md): the running page in a real browser, as a verified test user, criterion by criterion, with the data read back through SQLcl |
 | import / deploy and export | **the gates, their statuses and their evidence** — [`framework/`](framework/README.md) |
 | Universal Theme, and a UX Pattern Catalog app as an example | **focused audits of the changed UI** — [`apex-ux`](skills/apex-ux/SKILL.md): criteria with IDs from WCAG 2.2 AA and Oracle's policies, per archetype; a static scan of the `.apx` and runtime checks in the browser (axe-core, dialog focus) for the FAIL criteria, as the UI gate (opt-in per app, `uiGate`) |
+| Universal Theme's defaults, the same for every app | **what this app decides about its look** — [`apex-style`](skills/apex-style/SKILL.md): a short per-app style guide for agents, Oracle by default, started from wireframes or from a scan of the existing `.apx`; its lines go to the build and the built page is checked against them, never blocking |
 | security policies and a lint (26.1, advisory) | **whether the app refuses what it must** — [`apex-security`](skills/apex-security/SKILL.md): a threat model and security criteria with IDs from Oracle's policies and OWASP ASVS 5.0; scans of the `.apx`, the packages and the tracked files, and runtime probes, as the Security gate (opt-in per app, `securityGate`) |
 | a deploy script that imports without validating (GAP-3) | **whether a task is verified** — [`apexlang-delivery`](skills/apexlang-delivery/SKILL.md): the gates in order for one task, the import lane with Validation before it, and `delivery.py`, which writes the task's `verification-manifest` from the results and adds no rule |
 
@@ -81,7 +82,7 @@ a contract that lets it add no rule of its own ([`GATES.md` §The orchestration 
 /plugin install apexlang-toolkit
 ```
 
-Installs the six skills and auto-registers the sync-guard hook (without an `apex-sync.json` it polices
+Installs the seven skills and auto-registers the sync-guard hook (without an `apex-sync.json` it polices
 no import or export — the repo is unguarded until wired, and it can still refuse a `cd` to a
 run-time-computed path — per-project wiring in [`setup.md`](skills/apex-sync-guard/setup.md)).
 

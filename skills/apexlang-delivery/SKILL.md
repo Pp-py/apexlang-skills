@@ -56,6 +56,10 @@ Pick a task id (`T-42`) and use it for every command; run the route's steps in i
 ([full](routes/full.md) has every command, preflight included). After each gate, run `delivery.py`: it reads the
 task dir and prints the next gate to run, or the gate to stop at.
 
+Around the build, on the `ui`, `rule` and `full` routes: `apex-style`'s
+[Dispatch](../apex-style/SKILL.md#dispatch) before it and [Evaluate and fix](../apex-style/SKILL.md#evaluate-and-fix)
+after it, before Validation. Not a gate: it never blocks and `delivery.py` does not read it.
+
 Optional (GAP-14): `export APEX_RUN_ID=<id>` (letters, digits, `.`, `_`, `-`; up to 64) before the first
 producer, then `delivery.py --task <id> --run <id>`: a result written without that id is `NOT_RUN` (stale);
 `--run` alone labels nothing. A new attempt takes a new id and reruns every required producer.

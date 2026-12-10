@@ -1,6 +1,6 @@
 # Engineering framework
 
-The six skills each do one job. This directory is what makes them one system: the
+The seven skills each do one job. This directory is what makes them one system: the
 rules they share, the contracts between them, the gates they implement and the evidence
 each gate leaves behind — so that a person, an agent or a future orchestrator
 (`apexlang-delivery`) can tell **what was established, by what, and what was not**.

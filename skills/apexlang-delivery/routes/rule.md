@@ -6,6 +6,9 @@ A format mask is here, not in `ui`: it changes the value saved.
 
 Sequence: architecture → validation → package → sync → import → record-sync → runtime → security → ui → delivery
 
+**style** — before building, [Dispatch](../../apex-style/SKILL.md#dispatch) the app guide's lines; after building and
+before **validation**, [Evaluate and fix](../../apex-style/SKILL.md#evaluate-and-fix). Never blocks; not in the manifest.
+
 1. **architecture** — native CRUD or the owning package, per operation (`apexlang-architecture`).
 2. **validation**, **package**, **sync**, **import**, **record-sync** — as in [full](full.md).
 3. **runtime** — the changed journey, its edge cases, **and the values that passed before the change**
