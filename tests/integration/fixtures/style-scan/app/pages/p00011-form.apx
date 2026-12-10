@@ -1,0 +1,14 @@
+page 11 (
+    name: Formulario
+    region form (
+        name: Formulario
+        type: form
+    )
+    process procesar (
+        name: Procesar
+        type: formAutoRowProcessing
+        successMessage {
+            successMessage: Guardado.
+        }
+    )
+)

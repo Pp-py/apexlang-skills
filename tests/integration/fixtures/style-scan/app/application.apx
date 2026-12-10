@@ -1,0 +1,11 @@
+app FIXTURE (
+    name: Fixture
+    navigation {
+        homeUrl: {
+            page: 1
+        }
+    }
+    globalization {
+        primaryLanguage: es-py
+    }
+)

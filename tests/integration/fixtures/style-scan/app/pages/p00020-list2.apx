@@ -1,0 +1,22 @@
+page 20 (
+    name: Lista 2
+    region lista2 (
+        name: Lista 2
+        type: classicReport
+        componentAppearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+    button nuevo (
+        buttonName: NUEVO
+        label: Nuevo
+        layout {
+            region: @lista2
+            slot: rightOfTitle
+        }
+        behavior {
+            action: redirectThisApp
+        }
+    )
+)

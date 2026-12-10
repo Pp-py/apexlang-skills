@@ -1,0 +1,29 @@
+page 10 (
+    name: Lista
+    region breadcrumb (
+        name: Breadcrumb
+        type: breadcrumb
+    )
+    region lista (
+        name: Lista
+        type: classicReport
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--altRowsDefault
+            ]
+        }
+    )
+    button nuevo (
+        buttonName: NUEVO
+        label: Nuevo
+        layout {
+            region: @lista
+            slot: create
+        }
+        behavior {
+            action: redirectThisApp
+        }
+    )
+)

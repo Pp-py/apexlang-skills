@@ -1,0 +1,11 @@
+page 9999 (
+    name: Login Page
+    alias: LOGIN
+    appearance {
+        pageTemplate: @/login
+    }
+    process login (
+        name: Login
+        type: invokeApi
+    )
+)
