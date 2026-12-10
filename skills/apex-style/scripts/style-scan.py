@@ -110,12 +110,43 @@ def propose(files):
     return {"mode": "propose", "files": len(files), "unparsed": unparsed, "proposals": proposals}, unparsed
 
 
+def read_guide(path):
+    """The guide's [chk:] marks: (checks [(key, value|None, line)], bad lines, unknown [(key, line)])."""
+    checks, bad, unknown = [], [], []
+    with open(path, encoding="utf-8") as fh:
+        for no, line in enumerate(fh, 1):
+            for m in RE_CHK.finditer(line):
+                key, value = m.group(1), m.group(2)
+                if key not in KEYS:
+                    unknown.append((key, no))
+                elif (key in VALUED) != (value is not None):
+                    bad.append(no)
+                else:
+                    checks.append((key, value, no))
+    return checks, bad, unknown
+
+
+def check(guide, files):
+    checks, bad, unknown = read_guide(guide)
+    m, unparsed = measure(files)
+    rows, total = [], 0
+    for key, value, _ in checks:
+        expected = value if value is not None else "yes"
+        devs = [loc for v, locs in m[key]["values"].items() if v != expected for loc in locs]
+        total += len(devs)
+        rows.append({"key": key, "expected": expected, "units": m[key]["units"], "deviations": devs})
+    out = {"mode": "check", "guide": os.path.relpath(guide), "unparsed": unparsed,
+           "unknownKeys": [{"key": k, "line": n} for k, n in unknown], "badLines": bad,
+           "checks": rows, "deviations": total}
+    return out, unparsed
+
+
 def main():
     ap = argparse.ArgumentParser(description="apex-style: an app's presentation patterns")
     ap.add_argument("mode", choices=("propose", "check"))
     ap.add_argument("--guide")
     ap.add_argument("paths", nargs="*")
-    a = ap.parse_args()
+    a = ap.parse_intermixed_args()
     if not a.paths:
         print("style-scan: BLOCKED — nothing to scan", file=sys.stderr)
         return 2
@@ -127,7 +158,13 @@ def main():
     if not files:
         print("style-scan: BLOCKED — no .apx file", file=sys.stderr)
         return 2
-    out, unparsed = propose(files)
+    if a.mode == "check":
+        if not a.guide or not os.path.isfile(a.guide):
+            print(f"style-scan: BLOCKED — no guide: {a.guide or '(--guide missing)'}", file=sys.stderr)
+            return 2
+        out, unparsed = check(a.guide, files)
+    else:
+        out, unparsed = propose(files)
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 3 if unparsed else 0
 

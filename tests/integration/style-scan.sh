@@ -48,6 +48,39 @@ one=$("$PY" "$SCAN" propose "$FIX/app/pages/p00011-form.apx" 2>/dev/null || true
 assert_json "a key with no unit: units 0, no suggestion, no decide" "$one" \
   "(lambda p: p['report.altRows']['units'] == 0 and p['report.altRows']['suggest'] is None and not p['report.altRows']['decide'])($P)"
 
+# ---- check ----
+expect_rc "check with a missing guide is BLOCKED" 2 check --guide "$FIX/nope.md" "$FIX/app"
+expect_rc "check with no guide argument is BLOCKED" 2 check "$FIX/app"
+expect_rc "check guide-ok: no deviation" 0 check --guide "$FIX/guide-ok.md" "$FIX/app"
+out=$("$PY" "$SCAN" check --guide "$FIX/guide-ok.md" "$FIX/app" 2>/dev/null || true)
+assert_json "guide-ok: 0 deviations over 2 checks" "$out" "d['deviations'] == 0 and len(d['checks']) == 2"
+expect_rc "check guide-deviate: deviations, still exit 0" 0 check --guide "$FIX/guide-deviate.md" "$FIX/app"
+out=$("$PY" "$SCAN" check --guide "$FIX/guide-deviate.md" "$FIX/app" 2>/dev/null || true)
+C='{c["key"]: c for c in d["checks"]}'
+assert_json "guide-deviate: 5 deviations in all" "$out" "d['deviations'] == 5"
+assert_json "guide-deviate: an English heading still yields its [chk:] lines" "$out" \
+  "(lambda c: 'report.altRows' in c and 'button.create.slot' in c)($C)"
+assert_json "report.altRows deviates on p00020's report" "$out" \
+  "(lambda c: [x.split(':')[0].endswith('p00020-list2.apx') for x in c['report.altRows']['deviations']] == [True])($C)"
+assert_json "button.create.slot=create deviates on p00020's button" "$out" \
+  "(lambda c: c['button.create.slot']['expected'] == 'create' and [x.split(':')[0].endswith('p00020-list2.apx') for x in c['button.create.slot']['deviations']] == [True])($C)"
+assert_json "nav.breadcrumb deviates on p00011 and p00020" "$out" \
+  "(lambda c: sorted(x.split(':')[0].rsplit('/',1)[-1] for x in c['nav.breadcrumb']['deviations']) == ['p00011-form.apx', 'p00020-list2.apx'])($C)"
+assert_json "chart.valueLabels deviates on the second series" "$out" \
+  "(lambda c: [x.split(':')[0].endswith('p00001-home.apx') for x in c['chart.valueLabels']['deviations']] == [True])($C)"
+expect_rc "check guide-bad: still exit 0" 0 check --guide "$FIX/guide-bad.md" "$FIX/app"
+out=$("$PY" "$SCAN" check --guide "$FIX/guide-bad.md" "$FIX/app" 2>/dev/null || true)
+assert_json "guide-bad: the unknown key is reported with its line" "$out" "d['unknownKeys'] == [{'key': 'report.zebra', 'line': 4}]"
+assert_json "guide-bad: a valued key without a value, and a boolean key with one, are bad lines" "$out" "d['badLines'] == [5, 6]"
+assert_json "guide-bad: no check runs from a bad line" "$out" "d['checks'] == []"
+out=$("$PY" "$SCAN" check --guide "$FIX/guide-deviate.md" "$FIX/app/pages/p00010-list.apx" 2>/dev/null || true)
+assert_json "a key with no unit is no deviation (chart.valueLabels over p00010 only)" "$out" \
+  "(lambda c: c['chart.valueLabels']['units'] == 0 and c['chart.valueLabels']['deviations'] == [])($C)"
+
+# ---- unparsed ----
+expect_rc "an .apx the parser cannot follow is UNKNOWN (propose)" 3 propose "$FIX/unparsed.apx"
+expect_rc "an .apx the parser cannot follow is UNKNOWN (check)" 3 check --guide "$FIX/guide-ok.md" "$FIX/unparsed.apx"
+
 echo
 echo "$pass passed, $fail failed"
 [[ $fail -eq 0 ]]
