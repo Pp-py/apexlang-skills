@@ -45,7 +45,9 @@ ROOT = os.path.abspath(git("rev-parse", "--show-toplevel") or os.getcwd())
 def rel(path):
     """path relative to the repo root, forward slashes — None when it lies outside it."""
     try:
-        r = os.path.relpath(os.path.abspath(path), ROOT).replace("\\", "/")
+        # resolved on both sides: one repo has many spellings (a symlink; on Windows the 8.3 short
+        # name of %TEMP% that the cwd keeps and git's --show-toplevel expands)
+        r = os.path.relpath(os.path.realpath(path), os.path.realpath(ROOT)).replace("\\", "/")
     except ValueError:                      # another drive, on Windows
         return None
     return None if r == ".." or r.startswith("../") or os.path.isabs(r) else r

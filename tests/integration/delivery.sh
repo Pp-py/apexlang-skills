@@ -873,5 +873,48 @@ rm -f "$CORE/skills/apexlang-delivery/scripts/jsonschema.py"   # no framework/sc
 core_run
 if [[ $rc -eq 2 ]] && says "NO_SCHEMAS"; then ok "no schemas with jsonschema → BLOCKED (exit 2), not a crash"; else bad "no schemas: exit $rc, expected 2 with NO_SCHEMAS"; fi
 
+# --- the route: the change type, read from the diff against --base, decides which gates are required
+RT_REPO="$WORK/route"; mkdir -p "$RT_REPO/src/hr/pages"; git -C "$RT_REPO" init -q; cd "$RT_REPO"
+T=.apex-evidence/T-1; mkdir -p "$T" && printf '*\n' > .apex-evidence/.gitignore
+config '{ "appId": 100, "appAlias": "hr", "apexlangDir": "src", "sqlclConnection": "dev", "securityGate": true }'
+printf 'app 100 (\n    name: HR\n)\n' > src/hr/application.apx
+printf 'page 21 (\n    name: Gasto\n    pageItem P21_MONTO (\n        type: numberField\n        label {\n            label: Monto\n        }\n    )\n)\n' > src/hr/pages/p00021.apx
+git add -A && git -c user.name=t -c user.email=t@example.org commit -qm base
+sed -i 's/label: Monto/label: Importe/' src/hr/pages/p00021.apx      # a label: presentation only
+good hr 100
+rm -f "$T/architecture.json" "$T/security-hr-plsql.json" "$T/security-hr-runtime.json"
+run "--base without --route: the type is reported, every gate still required" 4 --task T-1 --base HEAD
+if q "d['route']['detected'] == 'ui' and d['route']['effective'] == 'full' and g['architecture']['required']"; then
+  ok "  ...routing never lowers requirements unless --route asks for it"; else bad "--base alone lowered the gates"; fi
+run "--route ui on a ui diff: no architecture, plsql or security runtime result → PASS" 0 --task T-1 --base HEAD --route ui
+if q "d['route'] == {'declared': 'ui', 'detected': 'ui', 'effective': 'ui', 'reasons': d['route']['reasons']} and g['architecture']['excludedBy'] == 'route' and not g['architecture']['required'] and g['security']['required'] and len(g['security']['results']) == 2" \
+  && says "architecture (route)"; then ok "  ...architecture out by route, security reads only static and secrets"; else bad "route ui"; fi
+run "no --base: the route is full, as before" 4 --task T-1
+if q "d['route']['effective'] == 'full' and g['architecture']['required'] and g['architecture']['status'] == 'NOT_RUN'"; then ok "  ...every gate required without a diff"; else bad "no --base: not full"; fi
+run "--route access over a ui diff → access (up is always allowed)" 4 --task T-1 --base HEAD --route access
+if q "d['route']['declared'] == 'access' and d['route']['effective'] == 'access' and g['architecture']['required']"; then ok "  ...declared access stands"; else bad "--route access"; fi
+sed -i 's/        type: numberField/        type: numberField\n        formatMask: 999G999/' src/hr/pages/p00021.apx
+good hr 100; rm -f "$T/architecture.json"
+run "--route ui over a formatMask diff → rule: architecture required again" 4 --task T-1 --base HEAD --route ui
+if q "d['route']['declared'] == 'ui' and d['route']['detected'] == 'rule' and d['route']['effective'] == 'rule' and g['architecture']['required']" \
+  && says "declared ui, the diff needs rule" && says "formatMask"; then ok "  ...the route goes up to the diff's and says why"; else bad "--route ui over rule"; fi
+run "--route bogus → BLOCKED" 2 --task T-1 --base HEAD --route bogus
+# --plan proposes one task per route when the diff mixes them; notes ride with the most demanding group
+git checkout -q -- src; printf 'page 10 (\n    name: Tipos\n    region tipos (\n        name: Tipos\n        type: classicReport\n    )\n)\n' > src/hr/pages/p00010.apx
+git add -A && git -c user.name=t -c user.email=t@example.org commit -qm p10
+sed -i 's/name: Tipos$/name: Tipos de gasto/' src/hr/pages/p00010.apx
+sed -i 's/    pageItem P21_MONTO (/    validation monto (\n        name: Monto\n        type: itemNotNull\n    )\n    pageItem P21_MONTO (/' src/hr/pages/p00021.apx
+printf '# notas\n' > NOTAS.md
+"$PY" "$DLV" --plan --task T-1 --base HEAD > "$WORK/out.json" 2> "$WORK/err.txt" || true
+if "$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); s=d['split']
+assert sorted((x['route'], x['files']) for x in s) == [('rule', ['NOTAS.md', 'src/hr/pages/p00021.apx']), ('ui', ['src/hr/pages/p00010.apx'])], s" "$WORK/out.json" 2>"$WORK/assert.txt"; then
+  ok "--plan: a ui page and a rule page → split in two tasks, the notes with the rule one"; else bad "--plan split"; cat "$WORK/assert.txt"; fi
+git checkout -q -- src/hr/pages/p00010.apx
+"$PY" "$DLV" --plan --task T-1 --base HEAD > "$WORK/out.json" 2> "$WORK/err.txt" || true
+if "$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); assert 'split' not in d, d.get('split')" "$WORK/out.json"; then
+  ok "--plan: one route → no split"; else bad "--plan: split on a single route"; fi
+rm -f NOTAS.md; git checkout -q -- src
+cd "$P"; T=.apex-evidence/T-1
+
 echo "delivery: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

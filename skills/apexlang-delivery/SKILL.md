@@ -13,7 +13,7 @@ description: Use when a change to an APEXlang app is to be delivered and called 
 - **Output:** `<evidenceDir>/<task>/manifest.json` (`framework/schemas/verification-manifest.schema.json`), its status the worst of the required gates.
 - **Evidence:** the manifest cites every result it read by path and sha256, and Validation by the compiler's command, exit code and words; nothing of its own.
 - **Gate:** none — it is the consumer of all seven (`framework/GATES.md` §The orchestration contract); it may skip a gate only as `required: false` with a reason.
-- **Interface:** the agent runs each gate with its owning skill, passing `--app` (and `--env`) and `--task`; then `python3 scripts/delivery.py --task <id> [--app X] [--env E] [--skip <gate>:<reason>]… [--exit <gate>[/<producer>]:<code>]… [--page <page>[:dialog]]… [--run <id>]` writes the manifest and says the next step. Exit 0 PASS · 1 FAIL/CONFLICT · 2 BLOCKED · 3 UNKNOWN · 4 NOT_RUN.
+- **Interface:** the agent runs each gate with its owning skill, passing `--app` (and `--env`) and `--task`; then `python3 scripts/delivery.py --task <id> [--app X] [--env E] [--base <rev>] [--route <type>] [--skip <gate>:<reason>]… [--exit <gate>[/<producer>]:<code>]… [--page <page>[:dialog]]… [--run <id>]` writes the manifest and says the next step. Exit 0 PASS · 1 FAIL/CONFLICT · 2 BLOCKED · 3 UNKNOWN · 4 NOT_RUN.
 
 ## Route the request before starting the loop
 
@@ -24,7 +24,24 @@ Preview delivery with [delivery.py --plan](references/gate-commands.md). Route b
 | Explain, review, or diagnose existing work | Inspect the relevant source and available evidence. For a stale or incomplete delivery, inspect its task manifest and the producer it names. | Answer the question with findings and coverage. |
 | Build or fix locally | Use Oracle's version-specific skills for page construction. For a write or rule change, use Architecture to choose native CRUD or a package. Follow shared components and package callers to identify affected pages. | Deliver the local change with the checks actually performed. |
 | Verify a running behavior | Use Sentinel for the affected journey. Include focused UX observations for a changed interaction and Security for a change to access or data scope. | Report the observed behavior and its limits. |
-| Deliver a change or certify the task as verified | Enter the delivery loop below with its app, environment, affected pages and configured gates. Prefer the guard's eligible file-import command in DEV. | The manifest explains each required verdict and exclusion. |
+| Deliver a change or certify the task as verified | Classify the change (below) and follow its route, with its app, environment, affected pages and configured gates. Prefer the guard's eligible file-import command in DEV. | The manifest explains each required verdict and exclusion. |
+
+To deliver, classify the change by what it touches, and follow that route's file:
+
+| Change type | Touches | Route |
+|---|---|---|
+| `docs` | Markdown only | [routes/docs.md](routes/docs.md) |
+| `ui` | labels, regions, templates, layout | [routes/ui.md](routes/ui.md) |
+| `rule` | processes, validations, code, conditions, format/required/default, packages, pages added or removed | [routes/rule.md](routes/rule.md) |
+| `access` | authorization, authentication, escaping, protection, session state | [routes/access.md](routes/access.md) |
+| `full` | a new app, `apex-sync.json`, anything not understood | [routes/full.md](routes/full.md) |
+
+Pass the type as `--route` with `--base <commit before the task>`: `delivery.py` reads the type from the diff,
+raises yours to it when the diff needs more (never lowers it), and leaves out the gates the type does not need
+(`excludedBy: "route"`) — opted-in ones too: `packageGate` for `ui`, `sec-probe` for `ui` and `rule`.
+Without `--route` (or without `--base`) every gate stays required: `--base` alone only reports the type. A change that mixes types is best split, one task per type: `--plan` lists the groups (`split`).
+`scripts/ledger.py` reads every task's manifest into one row each — change type, controls, status, the sequence
+the gates completed in and whether it is the route's — and writes `<evidenceDir>/ledger.csv`.
 
 When a build request also asks for delivery, continue into the delivery loop. Reuse valid evidence for the same task, run, destination and source. Use the manifest's first outstanding gate to resume interrupted work. Routing chooses work and owners; it never authorizes a skip, import or promotion.
 
@@ -35,49 +52,16 @@ reason and continue. Run Sentinel, Security and the focused `apex-ux` audit: sca
 checks `pw.sh login <url>` with `$APEX_TEST_USER`/`$APEX_TEST_PASSWORD`; without `--task` nothing is written.
 Never drop the checks because one gate cannot run.
 
-Pick a task id (`T-42`) and use it for every command; start at step 0. After each gate, run `delivery.py`: it reads the task dir and prints the next gate to run, or the gate to stop at.
+Pick a task id (`T-42`) and use it for every command; run the route's steps in its `Sequence:` order
+([full](routes/full.md) has every command, preflight included). After each gate, run `delivery.py`: it reads the
+task dir and prints the next gate to run, or the gate to stop at.
 
 Optional (GAP-14): `export APEX_RUN_ID=<id>` (letters, digits, `.`, `_`, `-`; up to 64) before the first
 producer, then `delivery.py --task <id> --run <id>`: a result written without that id is `NOT_RUN` (stale);
 `--run` alone labels nothing. A new attempt takes a new id and reruns every required producer.
 
-0. **Preflight** — before the first gate, once per task and per machine:
-   `apex-sync-check.sh apps` (offline: alias, `appId`, source dir, connection, test user, URL, per app and
-   environment) and `apex-sync-check.sh doctor` (tools and connectivity). If setup is incomplete, hold the dependent steps. Report the missing input and continue independent
-   source reviews from `--plan`. Resume the affected gate when its prerequisite is available. Read
-   which of `packageGate`, `securityGate`, `uiGate` the app sets: a gate that is not required reads
-   `not required`, which is not `passed` (stderr ends with `not evaluated: …`). An exit 0 from `apps` or
-   `doctor` authorizes nothing — no import, no "verified": only a fresh `check-import` PASS opens the import.
-1. **Architecture** — decide with `apexlang-architecture` before building; after the build, its
-   result through `framework/scripts/evidence.py write --kind architecture --task <id>`, with
-   `arch-scan.py`'s command as evidence.
-2. **Validation** — Oracle's compiler, captured:
-   `evidence.py capture --gate validation --app X --task <id> validate -- <validate-apex-app.sh> <source dir>`.
-   It passes on exit 0 **and** `Validation successful` — nothing else (pin the JVM to English:
-   `JAVA_TOOL_OPTIONS='-Duser.language=en -Duser.country=US'`, UP-1). The 26.1 lint never makes it pass.
-3. **Package** — when the app sets `packageGate`: `pkg-check.py --app X [--env E] --task <id> <the .apx
-   files or directories>` looks up, read-only, the packages and procedures the change names. A change
-   that touches no page, or a first import (the app is not in the database yet), is
-   `--skip package:<reason>`. A FAIL or an UNKNOWN stops the lane before Sync.
-4. **Sync** — `apex-sync-check.sh deploy --app X [--env E] --task <id> [--files]`: its
-   check-import is this gate; on its PASS it runs step 5 itself. (`check-import` alone also works.)
-5. **Import** — done by `deploy`; otherwise the import lane, each step only on the previous one's exit 0, never chained
-   with `;`: Validation PASS → `check-import` PASS (it lapses in 5 minutes, and speaks only for
-   the LOCAL it compared) → `apex import` (or Oracle's deploy script) → `record-sync`. Nothing
-   imports into an environment the user did not name, or into a `protected` one: those are the
-   user's to run. `record-sync --task <id>` leaves the result the Runtime gate reads next.
-6. **Runtime** — the `apex-sentinel` walkthrough as the test user, **after** the `record-sync` (log
-   in again after the import: it ended every session), its result through `evidence.py write
-   --kind runtime`. Run `record-sync` again later in the task and this walkthrough's verdict reads
-   as older than it: write it again. A task with no import has no `record-sync`: `--skip
-   runtime:<reason>`, or a no-op `record-sync` (basis `builder-unchanged`) before the walkthrough.
-7. **Security** — when the app sets `securityGate`: `sec-scan.py`, `plsql-scan.py`,
-   `secrets-scan.py` and `sec-probe.py`, each with `--task`.
-8. **UI** — when the app sets `uiGate`: `ux-scan.py`, and `ux-check.py` on each page the change
-   touched, each with `--task`. Then tell `delivery.py` which pages those are: `--page <page>` for
-   each (the `<page>` of `ui-<key>-runtime-<page>.json`: the f?p= page id or the URL's last
-   segment), `--page <page>:dialog` for one that opens a dialog (its `--dialog` opener must
-   have been exercised). It cannot derive them: with no `--page` the UI gate is `NOT_RUN`.
+Never import outside the guard: only a fresh `check-import` PASS (or `deploy`) opens the import, never into an
+environment the user did not name or a `protected` one; Validation's PASS is exit 0 **and** `Validation successful`.
 
 Command and artifact lookup: [gate commands](references/gate-commands.md).
 
@@ -103,7 +87,7 @@ reads exactly the page files `--page` names, each valid, fresh and with its own 
 naming that page (a copy of another page's result is misfiled); a repeated or malformed
 `--page` stops `BLOCKED` (`BAD_PAGE`). Other `ui-<key>-runtime-*.json` in the task still count in
 the gate's worst status. `--skip ui:<reason>` skips the whole gate and wins over `--page`; a page is never skipped.
-A gate that is not required carries `excludedBy` in the manifest (`config`: the app did not opt in; `skip`: `--skip`),
+A gate that is not required carries `excludedBy` in the manifest (`config`: the app did not opt in; `skip`: `--skip`; `route`: the change type does not need it),
 and stderr ends the gate list with `not evaluated: …`: read it before reporting a PASS. Every manifest lists the Package gate (`required: false` unless
 the app sets `packageGate`). Setting `packageGate`, `securityGate` and `uiGate` to `true` at the top of
 `apex-sync.json` is already the profile that requires all three.

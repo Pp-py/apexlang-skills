@@ -2,6 +2,7 @@
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -23,13 +24,14 @@ with tempfile.TemporaryDirectory() as directory:
     page = repo / PAGE
     page.parent.mkdir(parents=True)
     page.write_bytes((ROOT / "tests/integration/fixtures/arch-scan/pass/native-crud.apx").read_bytes())
-    args = ("python3", str(SCRIPT), "--task", "T-42", "--base", "HEAD")
+    args = (sys.executable, str(SCRIPT), "--task", "T-42", "--base", "HEAD")
     objects = repo / ".git/objects"
     before = set(objects.rglob("*"))
     plan = json.loads(run(*args, "--plan").stdout)
     assert set(objects.rglob("*")) == before
     assert plan["nextCommand"][-1] == PAGE.as_posix()
     assert plan["changedFiles"] == [PAGE.as_posix()] and plan["nextGate"] == "architecture"
+    assert plan["route"]["effective"] == "full" and "a new app" in plan["route"]["reasons"][0], plan["route"]   # no application.apx in the base
     assert not (repo / ".apex-evidence").exists()
     task = repo / ".apex-evidence/T-42"
     task.mkdir(parents=True)
@@ -77,6 +79,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert plan["deliveryBlockers"] and len(plan["parallelLocalWork"]) == 4
         for action in plan["parallelLocalWork"]:
             local = run(*action["command"], check=False)
-            assert local.returncode in (0, 1), local.stderr
-            assert json.loads(local.stdout)["status"] in ("PASS", "FAIL")
+            assert local.returncode in (0, 1), (action["command"][1:], local.returncode, local.stdout[-600:], local.stderr[-300:])
+            status = json.loads(local.stdout)["status"]
+            assert status in ("PASS", "FAIL"), (action["command"][1:3], status, local.stdout[-600:], local.stderr[-300:])
 print("Verified routing with and without Builder configuration")

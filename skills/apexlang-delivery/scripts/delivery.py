@@ -67,12 +67,21 @@ from urllib.parse import urlsplit
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "framework", "lib"))
 from apx import native_crud_reason, parse, walk, prop, ParseError
+from route import TYPES, classify, most  # noqa: E402
 from result import ROOT, RE_RUN, RE_TASK, Stop, context, inert_since, rel, runtime_target, scrub, tree  # noqa: E402
 
 SCHEMAS = os.path.join(HERE, "..", "..", "..", "framework", "schemas")
 ORDER = ["architecture", "validation", "package", "sync", "runtime", "security", "ui"]
 WORST = ["FAIL", "CONFLICT", "UNKNOWN", "BLOCKED", "NOT_RUN", "PASS"]
 EXIT = {"PASS": 0, "FAIL": 1, "CONFLICT": 1, "BLOCKED": 2, "UNKNOWN": 3, "NOT_RUN": 4}
+# The gates each change type needs (framework/lib/route.py), with the producers it reads where it
+# reads fewer than all; a type that is not here (access, full) needs every gate, as before routing.
+ROUTE_GATES = {
+    "docs": {"security": ("secrets",)},
+    "ui": {"validation": None, "sync": None, "runtime": None, "ui": None, "security": ("static", "secrets")},
+    "rule": {"architecture": None, "validation": None, "package": None, "sync": None, "runtime": None, "ui": None,
+             "security": ("static", "plsql", "secrets")},
+}
 HINT = {
     "architecture": "decide (apexlang-architecture), build, then evidence.py write --kind architecture --task {task}",
     "validation": "evidence.py capture --gate validation --app {alias} --task {task} validate -- <validate-apex-app.sh> <source dir>",
@@ -373,6 +382,20 @@ def native_only(changes, settings, alias, architecture):
     return True
 
 
+def split_by_route(base, changes, src_dir, alias):
+    """[{route, files}] when the task's files need more than one route, else []: a suggestion to
+    deliver each group as its own task. Markdown joins the most demanding group, never its own."""
+    groups = {}
+    for f in changes:
+        if not f.lower().endswith(".md"):
+            groups.setdefault(classify(base, [f], src_dir, alias, ROOT)[0], []).append(f)
+    if len(groups) < 2:
+        return []
+    top = most(*groups)
+    groups[top] += [f for f in changes if f.lower().endswith(".md")]
+    return [{"route": t, "files": sorted(groups[t])} for t in TYPES if t in groups]
+
+
 def local_reviews(changes, alias=None):
     """Independent source diagnostics, deliberately outside the delivery evidence lane."""
     skills = Path(HERE).parents[1]
@@ -408,6 +431,8 @@ def main(argv):
     ap.add_argument("--exit", action="append", default=[], metavar="GATE[/PRODUCER]:CODE", dest="exits")
     ap.add_argument("--run", default=os.environ.get("APEX_RUN_ID") or None, metavar="ID",
                     help="read only the results written in this run (context.runId; default $APEX_RUN_ID): GAP-14")
+    ap.add_argument("--route", choices=TYPES,
+                    help="the change type the request was routed as; with --base, raised to what the diff needs, never lowered")
     ap.add_argument("--page", action="append", default=[], metavar="PAGE[:dialog]",
                     help="a page the change touched, as in ui-<key>-runtime-<page>.json; :dialog if it opens a dialog")
     a = ap.parse_args(argv)
@@ -468,6 +493,17 @@ def main(argv):
         if not settings and not a.plan:        # additive note, no change of status or exit: the aggregator reads files and never imports
             print("delivery: apex-sync.json not found: Sync, Validation and Runtime cannot PASS; run apex-sync-check.sh apps",
                   file=sys.stderr)
+        if a.base:
+            detected, reasons = classify(a.base, changes, (settings or {}).get("apexlangDir") or "src", alias, ROOT)
+        else:
+            detected, reasons = "full", ["no --base: there is no diff to read the change type from"]
+        # Routing lowers what is required only when the caller asks for it: --base alone (native CRUD,
+        # --plan) reads the type and reports it, every gate still required as before routing.
+        effective = most(a.route, detected) if a.route else "full"
+        manifest["route"] = {"declared": a.route, "detected": detected, "effective": effective, "reasons": [scrub(r)[:300] for r in reasons]}
+        if a.route and effective != a.route:
+            print(f"delivery: route: declared {a.route}, the diff needs {detected} — {scrub(reasons[0]) if reasons else ''}", file=sys.stderr)
+        route_gates = ROUTE_GATES.get(effective)
         name, check = schema_checker()
         manifest["schemaCheck"] = name
         scratch = None
@@ -501,6 +537,9 @@ def main(argv):
             elif gate in opt and (settings or {}).get(opt[gate]) is not True:
                 entry.update(required=False, status="NOT_RUN", excludedBy="config",
                              notApplicableReason=f"{opt[gate]} is not set for {alias} (opt-in until 1.0.0)")
+            elif route_gates is not None and gate not in route_gates:
+                entry.update(required=False, status="NOT_RUN", excludedBy="route",
+                             notApplicableReason=f"route {effective}: a {effective} change does not need the {gate} gate")
             else:
                 entry["required"] = True
                 if gate == "validation":
@@ -539,6 +578,9 @@ def main(argv):
                         "ui": [(f"ui-{alias}-static.json", "ui-result", {"scope": "static", **who}, "static")]
                               + [(n, "ui-result", {"scope": "runtime", **bound}, "runtime-" + n[len(pre):-5]) for n in ui_pages],
                     }[gate]
+                    if route_gates and route_gates.get(gate):       # the route reads fewer producers of this gate
+                        files = [f for f in files if f[3] in route_gates[gate]]
+                        entry["routeProducers"] = list(route_gates[gate])
                     for g_, k_ in pexits:        # a producer key must name one this task has (a declared page counts without its file)
                         if g_ == gate and k_ not in [f[3] for f in files]:
                             raise Stop("BLOCKED", "BAD_EXIT", f"--exit {g_}/{k_}: no such producer in this task; {g_} has "
@@ -608,7 +650,9 @@ def main(argv):
             if nxt and any(b["gate"] == nxt["gate"] for b in blockers):
                 command = None
                 hint = next(b["reason"] for b in blockers if b["gate"] == nxt["gate"])
-            print(json.dumps({"kind": "delivery-plan", "base": a.base or "HEAD", "app": alias,
+            split = split_by_route(a.base, changes, (settings or {}).get("apexlangDir") or "src", alias) if a.base else []
+            print(json.dumps({"kind": "delivery-plan", "base": a.base or "HEAD", "app": alias, "route": manifest["route"],
+                              **({"split": split} if split else {}),
                               "deliveryBlockers": blockers, "parallelLocalWork": local_reviews(changes, alias) if nxt else [],
                               "environment": a.env, "changedFiles": changes, "gates": manifest["gates"],
                               "nextGate": nxt["gate"] if nxt else None, "nextStep": hint, "nextCommand": command}, indent=2))
