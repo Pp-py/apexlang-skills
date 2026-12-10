@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.9.1 — 2026-12-10
+
+From the 10/12/2026 benchmark rerun, where both arms passed every test but the look changed from run to run:
+the run before had alternating grey rows and its own success messages in Spanish, this one did not; the
+control put breadcrumbs and the create button in their standard place, the framework's arm did not. Nothing
+asked the agent for those choices, so they came out by chance.
+
+**New skill: `apex-style`** — a short style guide per app, for agents. Oracle's patterns are the default; the
+guide (`apex-style/<alias>.md`, about 60 lines at most) records only what the app decides, and nothing enters it
+without the user's OK. A new app starts from `template.md` and a wireframe per new page, from the user's
+sketch or proposed by the agent and approved before building. An existing app starts from a scan.
+- **Dispatch:** before building or changing a page, the guide's Global section, the sections for the page
+  types touched and the page's wireframe go to the build as requirements.
+- **Evaluate and fix:** after the build and before Validation, `style-scan.py check` and a read of the
+  unmarked lines; evident deviations are fixed in one round and what remains is reported. **It never
+  blocks:** not a gate, not in the manifest, and `delivery.py` does not read it.
+- **`scripts/style-scan.py propose|check`** reads six keys from the `.apx`: `report.altRows`,
+  `button.create.slot=<slot>`, `nav.breadcrumb`, `msg.success.custom`, `app.language=<code>`,
+  `chart.valueLabels`. `propose` counts them ("2 of 2"; mixed values are the user's to decide); `check`
+  lists deviations as path:line, reports unknown keys and malformed marks, and exits 0 whenever it could read
+  everything. A confirmation on delete is not a key: `apex-ux`'s `UX-DESTRUCTIVE-CONFIRM` already fails it.
+- **Measured on the three benchmark apps** (read-only): `propose` found the grey rows and own messages of the
+  earlier run, the breadcrumbs and `slot: create` of the control, and the `rightOfTitle` button and mixed
+  chart labels of the last run, with no file left unparsed. `check` of the last run against a guide with
+  those preferences listed 11 deviations: five pages without a breadcrumb, two forms without their own
+  message, two reports without grey rows, two create buttons out of place — what the reviewer saw.
+- `apexlang-delivery`: the `ui`, `rule` and `full` routes run Dispatch before the build and Evaluate and fix
+  after it. `AGENTS.md`, the READMEs and CI name the seventh skill.
+
+**Not done:** no agent run with a guide loaded measures whether the look now holds between runs.
+
 ## 0.9.0 — 2026-12-10
 
 From the 09/12/2026 A/B benchmark (Sonnet, `FinOff/bench-v2`), where the arm with this framework took
