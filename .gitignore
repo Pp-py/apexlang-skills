@@ -21,3 +21,6 @@ __pycache__/
 
 # External audit reports (docs/auditoria): working material for the agents, not versioned
 docs/auditoria/
+
+# superpowers implementation plans: working notes, not shipped
+docs/superpowers/plans/
