@@ -1,23 +1,21 @@
 # Agent instructions — apexlang-skills
 
 This repository is an engineering framework for Oracle APEX applications written as APEXlang
-declarative source (`.apx`): six skills on top of Oracle's official APEXlang skills, plus the
-contracts that make them one system (`framework/`). If you are a coding agent (Claude Code,
-Codex, opencode, Cursor, aider, …) working on an APEXlang app, load the relevant skill file below
+declarative source (`.apx`): seven skills on top of Oracle's official APEXlang skills, plus the
+contracts that make them one system (`framework/`). If you are a coding agent working on an APEXlang app, load the relevant skill file below
 **before** designing, changing, or verifying anything.
 
-## The six skills
+## The seven skills
 
 1. **`skills/apexlang-architecture/SKILL.md`** — read it when deciding WHERE business logic,
-   validation, or DML belongs. Core rule: choose reviewed native CRUD or an owning PL/SQL package per operation; ask the user when the choice remains inconclusive. Which layer owns an operation
-   (entity / multi-entity flow / external-system integration), and when the answer is no package
-   at all, is in `skills/apexlang-architecture/package-boundaries.md`; recipes in `recipes/`,
+   validation, or DML belongs. Core rule: choose reviewed native CRUD or an owning PL/SQL package per operation; ask the user when the choice remains inconclusive. Which layer owns an operation,
+   and when it is no package at all, is in `skills/apexlang-architecture/package-boundaries.md`; recipes in `recipes/`,
    backend conventions in `back-end-conventions.md`, the read-side contract in `ui-contracts.md`.
 
 2. **`skills/apex-sync-guard/SKILL.md`** — read it BEFORE running any `apex import` or
-   `apex export` (Oracle's `deploy-apex-app.sh` included: it runs `apex import` inside). Full imports and exports overwrite the whole app; 26.2+ supports selected DEV files; the skill gates them behind a sync-check against the opposite replica,
+   `apex export` (Oracle's `deploy-apex-app.sh` too: it imports). Full imports and exports overwrite the whole app; 26.2+ supports selected DEV files; the skill gates them behind a sync-check against the opposite replica,
    keyed to a recorded syncpoint. Never assume the Builder is clean because "the flow is
-   source-first" — verify. Wiring (config + the Claude Code hook): `skills/apex-sync-guard/setup.md`;
+   source-first" — verify. Wiring (config + hook): `skills/apex-sync-guard/setup.md`;
    other agents call `scripts/apex-sync-check.sh` directly.
 
 3. **`skills/apex-sentinel/SKILL.md`** — read it after importing or changing a page, before
@@ -34,7 +32,10 @@ Codex, opencode, Cursor, aider, …) working on an APEXlang app, load the releva
 6. **`skills/apexlang-delivery/SKILL.md`** — read it to deliver a change: it runs the loop below
    for one task and `scripts/delivery.py` writes its `verification-manifest`.
 
-They form one loop: **architect → build (`.apx` + package) → validate → package check (opt-in `packageGate`) →
+7. **`skills/apex-style/SKILL.md`** — the app's style guide (`apex-style/<alias>.md`, Oracle by default):
+   dispatch its lines before building a page, evaluate and fix after. Never blocks; lines need the user's OK.
+
+They form one loop: **architect → style guide → build (`.apx` + package) → evaluate style → validate → package check (opt-in `packageGate`) →
 sync-check → import → record-sync → verify in the browser → security probes → UI checks** (plus sync-check before any export).
 
 **Checks do not depend on sync.** No `apex-sync.json`, or sync marks forbidden: skip only Sync and

@@ -5,6 +5,9 @@ The reference loop: the other routes run a subset of these steps, with the same 
 
 Sequence: architecture → validation → package → sync → import → record-sync → runtime → security → ui → delivery
 
+**style** — before building, [Dispatch](../../apex-style/SKILL.md#dispatch) the app guide's lines; after building and
+before **validation**, [Evaluate and fix](../../apex-style/SKILL.md#evaluate-and-fix). Never blocks; not in the manifest.
+
 0. **Preflight** — before the first gate, once per task and per machine:
    `apex-sync-check.sh apps` (offline: alias, `appId`, source dir, connection, test user, URL, per app and
    environment) and `apex-sync-check.sh doctor` (tools and connectivity). If setup is incomplete, hold the dependent
