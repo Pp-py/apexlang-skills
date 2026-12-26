@@ -58,7 +58,20 @@ task dir and prints the next gate to run, or the gate to stop at.
 
 Around the build, on the `ui`, `rule` and `full` routes: `apex-style`'s
 [Dispatch](../apex-style/SKILL.md#dispatch) before it and [Evaluate and fix](../apex-style/SKILL.md#evaluate-and-fix)
-after it, before Validation. Not a gate: it never blocks and `delivery.py` does not read it.
+after it, before Validation: numbered steps of those routes. Not a gate: it never blocks and is not in the manifest.
+With `--base` and a guide, `delivery.py` repeats the check and lists what deviates on stderr: a net for a skipped
+step, too late to be the step (a fix there makes every result stale).
+
+### Rehearse, then record
+
+Any fix to the source makes every result stale, so find the fixes before recording evidence:
+
+1. **Before the first import:** the static scans the route reads (`arch-scan`, `sec-scan`, `plsql-scan`, `ux-scan`;
+   `--plan` prints them ready to run in `parallelLocalWork`), with the style check. They need no database.
+2. **After the import, before capturing Runtime:** when the app sets `uiGate`, `ux-check.py` on each changed page.
+3. Fix it all in one round, import once more, and only then run the gates with `--task`.
+
+Without `--task` these runs leave no result: a rehearsal is never evidence, and every gate still runs after it.
 
 Optional (GAP-14): `export APEX_RUN_ID=<id>` (letters, digits, `.`, `_`, `-`; up to 64) before the first
 producer, then `delivery.py --task <id> --run <id>`: a result written without that id is `NOT_RUN` (stale);

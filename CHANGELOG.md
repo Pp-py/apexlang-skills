@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+From the 10/12/2026 benchmark run with a guide loaded: in phase 2 (`rule` route) the agent read the guide and
+the route, built, and went on to Validation without running `style-scan.py check`. The step was a paragraph
+outside the numbered steps, with no command, and nothing later noticed.
+- **`ui`, `rule` and `full` routes:** Dispatch and the style check are numbered steps, the check with its literal
+  command, and its count is reported even when it is 0. `Sequence:` is unchanged: it lists gates.
+- **`delivery.py`** with `--base` repeats the check over the changed `.apx` files when the app has a guide, on the
+  same three change types, and lists the deviations on stderr; `--plan` offers it in `parallelLocalWork`. Still
+  advice: no status, exit code or manifest field depends on it.
+
+- **Rehearse, then record** (`apexlang-delivery`, same routes): the static scans before the first import and
+  `ux-check.py` before capturing Runtime, both without `--task`. In phase 1 of that run a contrast failure turned up
+  after the Runtime evidence was written; its fix made every result stale and the second round of gates took about
+  6 of the 47 minutes. No gate is removed and `Sequence:` does not change.
+- The CI example pins `v0.9.1`.
+
+**Not done:** no agent run measures whether the numbered steps are now followed, nor what the rehearsal saves.
+
 ## 0.9.1 — 2026-12-10
 
 From the 10/12/2026 benchmark rerun, where both arms passed every test but the look changed from run to run:
