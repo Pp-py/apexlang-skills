@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.2 — 2026-12-26
 
 From the 10/12/2026 benchmark run with a guide loaded: in phase 2 (`rule` route) the agent read the guide and
 the route, built, and went on to Validation without running `style-scan.py check`. The step was a paragraph
@@ -10,12 +10,11 @@ outside the numbered steps, with no command, and nothing later noticed.
 - **`delivery.py`** with `--base` repeats the check over the changed `.apx` files when the app has a guide, on the
   same three change types, and lists the deviations on stderr; `--plan` offers it in `parallelLocalWork`. Still
   advice: no status, exit code or manifest field depends on it.
-
 - **Rehearse, then record** (`apexlang-delivery`, same routes): the static scans before the first import and
   `ux-check.py` before capturing Runtime, both without `--task`. In phase 1 of that run a contrast failure turned up
   after the Runtime evidence was written; its fix made every result stale and the second round of gates took about
   6 of the 47 minutes. No gate is removed and `Sequence:` does not change.
-- The CI example pins `v0.9.1`.
+- The CI example pins `v0.9.2`.
 
 **Not done:** no agent run measures whether the numbered steps are now followed, nor what the rehearsal saves.
 
