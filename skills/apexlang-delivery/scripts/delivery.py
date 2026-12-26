@@ -45,7 +45,9 @@ excludedBy (config: the app did not opt in; skip: --skip) and stderr names it: "
 
 Output: the manifest on stdout and in <evidenceDir>/<task>/manifest.json; on stderr, each gate
 and the next step — the gate to run, or the first required gate that is not PASS, where the
-agent stops and reports (P9).
+agent stops and reports (P9). With --base and a guide (apex-style/<alias>.md), stderr also lists
+the changed files' deviations from it, on the ui, rule and full types: advice only, never in the
+manifest or the exit code.
 Exit:   0 PASS · 1 FAIL or CONFLICT · 2 BLOCKED · 3 UNKNOWN · 4 NOT_RUN (a required gate has
         not run yet, or its result is stale) — only 0 authorizes calling the task verified.
 """
@@ -95,6 +97,8 @@ HINT = {
 }
 
 
+# The change types whose route has the style step (apexlang-delivery's routes/<type>.md).
+STYLE_ROUTES = ("ui", "rule", "full")
 # A page token is what page_name() makes of a URL: letters, digits, _ and -, at most 40 characters.
 RE_PAGE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 # GAP-14 A: the producers a gate has, by the key `--exit <gate>/<key>:<code>` names them. ui also has one
@@ -415,6 +419,38 @@ def local_reviews(changes, alias=None):
     return actions
 
 
+def style_check(changes, settings, alias, kind):
+    """apex-style's check over the app's changed .apx files, as a command; None when it does not
+    apply: a change type without the style step, no guide for the app, or no page file changed."""
+    guide = f"apex-style/{alias}.md"
+    app = os.path.normpath(os.path.join((settings or {}).get("apexlangDir") or "src", alias)).replace(os.sep, "/") + "/"
+    files = [p for p in changes if p.startswith(app) and p.endswith(".apx") and (Path(ROOT) / p).is_file()]
+    if kind not in STYLE_ROUTES or not files or not (Path(ROOT) / guide).is_file():
+        return None
+    script = Path(HERE).parents[1] / "apex-style/scripts/style-scan.py"
+    return [sys.executable, str(script), "check", "--guide", guide, *files]
+
+
+def style_report(command):
+    """Run it and say what deviates, on stderr. Advice, not a gate: no status, no exit code and
+    nothing in the manifest depends on it, and a scan that cannot run says so and stops nothing."""
+    try:
+        p = subprocess.run(command, cwd=ROOT, capture_output=True, timeout=60, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        doc = json.loads(p.stdout.decode("utf-8"))
+        rows = [(c["key"], c["expected"], loc) for c in doc["checks"] for loc in c["deviations"]]
+        odd = [f"{len(doc[k])} {word}" for k, word in (("unparsed", "file(s) not parsed"), ("unknownKeys", "unknown key(s)"),
+                                                      ("badLines", "malformed mark(s)")) if doc[k]]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as e:
+        print(f"delivery: style (advice, not a gate): not checked - {e.__class__.__name__}", file=sys.stderr)
+        return
+    print(f"delivery: style (advice, not a gate): {len(rows)} deviation(s) from the app's guide in the changed files"
+          + (f"; {', '.join(odd)}" if odd else ""), file=sys.stderr)
+    for key, expected, loc in rows[:20]:
+        print(scrub(f"  style    {key} (expected {expected}) {loc}"), file=sys.stderr)
+    if len(rows) > 20:
+        print(f"  style    ... and {len(rows) - 20} more", file=sys.stderr)
+
+
 def main(argv):
     for stream in (sys.stdout, sys.stderr):     # Windows defaults to cp1252: the report is UTF-8
         try:
@@ -618,8 +654,11 @@ def main(argv):
             notes.append((gate, entry, seen if entry["required"] else [entry["notApplicableReason"]]))
         required = [g["status"] for g in manifest["gates"] if g["required"]]
         manifest["status"] = worst(required)
+        style = style_check(changes, settings, alias, effective if a.route else detected)
         if not a.plan:
             report(notes, a, alias)
+            if style:
+                style_report(style)
         if a.plan:
             nxt = next((g for g in manifest["gates"] if g["required"] and g["status"] != "PASS"), None)
             hint = HINT[nxt["gate"]].format(task=a.task, alias=alias, env=f" --env {a.env}" if a.env else "") if nxt and nxt["status"] == "NOT_RUN" else None
@@ -653,7 +692,7 @@ def main(argv):
             split = split_by_route(a.base, changes, (settings or {}).get("apexlangDir") or "src", alias) if a.base else []
             print(json.dumps({"kind": "delivery-plan", "base": a.base or "HEAD", "app": alias, "route": manifest["route"],
                               **({"split": split} if split else {}),
-                              "deliveryBlockers": blockers, "parallelLocalWork": local_reviews(changes, alias) if nxt else [],
+                              "deliveryBlockers": blockers, "parallelLocalWork": (local_reviews(changes, alias) + ([{"scope": "changed source only", "command": style}] if style else [])) if nxt else [],
                               "environment": a.env, "changedFiles": changes, "gates": manifest["gates"],
                               "nextGate": nxt["gate"] if nxt else None, "nextStep": hint, "nextCommand": command}, indent=2))
             return 0

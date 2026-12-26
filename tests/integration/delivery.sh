@@ -914,6 +914,27 @@ git checkout -q -- src/hr/pages/p00010.apx
 if "$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); assert 'split' not in d, d.get('split')" "$WORK/out.json"; then
   ok "--plan: one route → no split"; else bad "--plan: split on a single route"; fi
 rm -f NOTAS.md; git checkout -q -- src
+# apex-style's check, repeated as advice: it lists deviations and changes neither the exit nor the manifest
+sed -i 's/name: Tipos$/name: Tipos de gasto/' src/hr/pages/p00010.apx
+run "no style guide" 4 --task T-1 --base HEAD --route rule
+if ! says "delivery: style"; then ok "  ...nothing said about style"; else bad "style without a guide"; fi
+"$PY" "$DLV" --plan --task T-1 --base HEAD > "$WORK/plan0.json" 2>/dev/null || true
+mkdir -p apex-style; printf '# hr\n- Breadcrumb [chk: nav.breadcrumb]\n' > apex-style/hr.md
+for r in rule full; do
+  run "--route $r with a guide: same exit" 4 --task T-1 --base HEAD --route $r
+  if says "delivery: style (advice, not a gate): 1 deviation" && says "nav.breadcrumb (expected yes) src/hr/pages/p00010.apx:" \
+    && q "'style' not in json.dumps(d['gates']) and d['status'] == 'NOT_RUN'"; then ok "  ...the deviation is listed, the manifest does not hold it"; else bad "style advice ($r)"; fi
+done
+run "--route access: no style step" 4 --task T-1 --base HEAD --route access
+if ! says "delivery: style"; then ok "  ...nothing said about style"; else bad "style on access"; fi
+"$PY" "$DLV" --plan --task T-1 --base HEAD > "$WORK/out.json" 2>/dev/null || true
+if "$PY" -c "import json,sys; a,b=(json.load(open(f))['parallelLocalWork'] for f in sys.argv[1:])
+assert len(b) == len(a) + 1 and 'check' in b[-1]['command'] and b[-1]['command'][-1] == 'src/hr/pages/p00010.apx', b" "$WORK/plan0.json" "$WORK/out.json"; then
+  ok "--plan: the style check is offered as local work"; else bad "--plan: style"; fi
+printf 'page 10 (\n' > src/hr/pages/p00010.apx
+run "a page that does not parse: same exit" 4 --task T-1 --base HEAD --route full
+if says "1 file(s) not parsed"; then ok "  ...style says it could not read it"; else bad "style unparsed"; fi
+rm -rf apex-style; git checkout -q -- src
 cd "$P"; T=.apex-evidence/T-1
 
 echo "delivery: $pass passed, $fail failed"
